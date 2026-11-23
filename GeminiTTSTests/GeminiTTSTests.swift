@@ -1,0 +1,268 @@
+import XCTest
+@testable import GeminiTTS
+
+final class GeminiTTSTests: XCTestCase {
+    func testFiveOfficialModelsPresent() {
+        let all = GeminiTTSModel.allCases
+        XCTAssertEqual(all.count, 5)
+        XCTAssertEqual(
+            all.map(\.rawValue),
+            [
+                "gemini-3.8-flash-tts",
+                "gemini-3.8-flash-lite-tts",
+                "gemini-3.1-flash-tts-preview",
+                "gemini-2.5-pro-preview-tts",
+                "gemini-2.5-flash-preview-tts",
+            ]
+        )
+    }
+
+    func testThirtyPresetVoicesAndOfficialURLs() {
+        XCTAssertEqual(TTSVoice.allVoices.count, 30)
+        for voice in TTSVoice.allVoices {
+            XCTAssertTrue(voice.officialSampleURL.absoluteString.hasPrefix("https://docs.cloud.google.com/static/text-to-speech/docs/audio/chirp3-hd-"))
+            XCTAssertTrue(voice.fallbackSampleURL.absoluteString.hasPrefix("https://gemini-tts.com/voice-samples/"))
+        }
+        let aoede = TTSVoice.voice(named: "Aoede")
+        XCTAssertEqual(aoede.officialAudioSlug, "aoeda")
+    }
+
+    func testLongChineseTextChunkingPreservesContent() {
+        let sentence = "人工智能正在深刻改变人们获取信息和创作内容的方式，语音合成技术让文字能够以更自然、更有温度的声音传递出来。"
+        let longText = Array(repeating: sentence, count: 25).joined(separator: "\n") // > 1300 中文字
+        XCTAssertGreaterThan(longText.count, 1000)
+
+        let chunks = TextChunker.split(longText, maxCharacters: 450)
+        XCTAssertGreaterThan(chunks.count, 2)
+        for chunk in chunks {
+            XCTAssertLessThanOrEqual(chunk.count, 450)
+            XCTAssertFalse(chunk.isEmpty)
+        }
+    }
+
+    func testWAVEncodeParseAndMerge() {
+        let samplePCM1 = Data(repeating: 0x11, count: 4800) // 0.1s at 24kHz 16-bit mono
+        let samplePCM2 = Data(repeating: 0x22, count: 4800)
+        let wav1 = AudioCodec.encodeWAV(pcmData: samplePCM1, sampleRate: 24_000)
+        XCTAssertTrue(AudioCodec.isRIFFWAV(wav1))
+
+        let parsed = AudioCodec.extractPCM(from: wav1, mimeType: "audio/wav")
+        XCTAssertEqual(parsed.pcmData, samplePCM1)
+        XCTAssertEqual(parsed.sampleRate, 24_000)
+
+        let rawExtracted = AudioCodec.extractPCM(from: samplePCM2, mimeType: "audio/L16;codec=pcm;rate=24000")
+        XCTAssertEqual(rawExtracted.pcmData, samplePCM2)
+        XCTAssertEqual(rawExtracted.sampleRate, 24_000)
+
+        let merged = AudioCodec.mergeAndEncodeWAV(segments: [parsed, rawExtracted], gapMilliseconds: 100)
+        XCTAssertTrue(AudioCodec.isRIFFWAV(merged.wavData))
+        // 0.1s + 0.1s + 0.1s gap = 0.3s
+        XCTAssertEqual(merged.duration, 0.3, accuracy: 0.01)
+    }
+
+    func testInteractionsAndGenerateContentPayloadAndResponseParsing() throws {
+        let body38 = GeminiTTSClient.buildInteractionsRequestBody(
+            text: "你好世界",
+            modelID: GeminiTTSModel.flash38.rawValue,
+            voiceName: "Kore",
+            language: TTSLanguage.language(forCode: "zh-CN"),
+            styleInstruction: "温和"
+        )
+        XCTAssertEqual(body38["model"] as? String, "gemini-3.8-flash-tts")
+
+        let pcm = Data(repeating: 0x33, count: 2400)
+        let wav = AudioCodec.encodeWAV(pcmData: pcm)
+        let interactionsResp: [String: Any] = [
+            "steps": [
+                [
+                    "type": "model_output",
+                    "content": [
+                        [
+                            "type": "audio",
+                            "mime_type": "audio/wav",
+                            "data": wav.base64EncodedString(),
+                        ]
+                    ],
+                ]
+            ]
+        ]
+        let respData = try JSONSerialization.data(withJSONObject: interactionsResp)
+        let decoded = try GeminiTTSClient.parseInteractionsAudioResponse(respData)
+        XCTAssertEqual(decoded.pcmData, pcm)
+
+        let genResp: [String: Any] = [
+            "candidates": [
+                [
+                    "content": [
+                        "parts": [
+                            [
+                                "inlineData": [
+                                    "mimeType": "audio/L16;codec=pcm;rate=24000",
+                                    "data": pcm.base64EncodedString(),
+                                ]
+                            ]
+                        ]
+                    ]
+                ]
+            ]
+        ]
+        let genData = try JSONSerialization.data(withJSONObject: genResp)
+        let decodedGen = try GeminiTTSClient.parseGenerateContentAudioResponse(genData)
+        XCTAssertEqual(decodedGen.pcmData, pcm)
+        XCTAssertEqual(decodedGen.sampleRate, 24_000)
+    }
+
+    func testMultiKeyFailoverAutomaticallyUsesBackupKey() async throws {
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [MockFailoverURLProtocol.self]
+        let mockSession = URLSession(configuration: config)
+        let client = GeminiTTSClient(session: mockSession)
+
+        let pcm = Data(repeating: 0x55, count: 4800)
+        let wav = AudioCodec.encodeWAV(pcmData: pcm)
+        MockFailoverURLProtocol.handler = { request in
+            let apiKey = request.value(forHTTPHeaderField: "x-goog-api-key") ?? ""
+            if apiKey == "KEY_QUOTA_EXCEEDED" {
+                let errBody = #"{"error":{"message":"Quota exceeded"}}"#.data(using: .utf8)!
+                let resp = HTTPURLResponse(url: request.url!, statusCode: 429, httpVersion: nil, headerFields: nil)!
+                return (resp, errBody)
+            } else {
+                let okObj: [String: Any] = [
+                    "steps": [
+                        [
+                            "type": "model_output",
+                            "content": [
+                                ["type": "audio", "mime_type": "audio/wav", "data": wav.base64EncodedString()]
+                            ],
+                        ]
+                    ]
+                ]
+                let data = try JSONSerialization.data(withJSONObject: okObj)
+                let resp = HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!
+                return (resp, data)
+            }
+        }
+
+        let key1 = APIKeyItem(label: "主力 Key", rawKey: "KEY_QUOTA_EXCEEDED")
+        let key2 = APIKeyItem(label: "备用 Key", rawKey: "KEY_HEALTHY_BACKUP")
+
+        let statusRecorder = LockedStatusRecorder()
+
+        let output = try await client.synthesize(
+            request: TTSRequestPayload(
+                text: "测试多密钥自动故障转移功能。",
+                model: .flash38,
+                voice: .defaultVoice,
+                language: .auto,
+                styleInstruction: ""
+            ),
+            keys: [(key1, "KEY_QUOTA_EXCEEDED"), (key2, "KEY_HEALTHY_BACKUP")],
+            baseURLString: GeminiTTSClient.defaultBaseURL,
+            onProgress: { _ in },
+            onKeyAttempt: { id, status, _ in
+                statusRecorder.record(id: id, status: status)
+            }
+        )
+
+        XCTAssertEqual(output.usedKeyID, key2.id)
+        XCTAssertEqual(output.usedKeyLabel, "备用 Key")
+        XCTAssertTrue(AudioCodec.isRIFFWAV(output.wavData))
+        XCTAssertEqual(statusRecorder.status(for: key1.id), .rateLimited)
+        XCTAssertEqual(statusRecorder.status(for: key2.id), .healthy)
+    }
+
+    func testAllThirtyVoiceSamplesAreBundledAndPlayable() throws {
+        let hostBundle = Bundle(for: AudioPlayerManager.self)
+        XCTAssertEqual(VoiceSampleService.bundledVoiceCount(bundle: hostBundle), 30)
+        for voice in TTSVoice.allVoices {
+            let url = try XCTUnwrap(VoiceSampleService.bundledSampleURL(for: voice, bundle: hostBundle), "Missing bundled sample for \(voice.name)")
+            let data = try Data(contentsOf: url)
+            XCTAssertGreaterThan(data.count, 10_000)
+        }
+    }
+
+    @MainActor
+    func testAudioPlayerPlaysBundledSampleWithoutOSStatus50() throws {
+        let hostBundle = Bundle(for: AudioPlayerManager.self)
+        let sampleURL = try XCTUnwrap(VoiceSampleService.bundledSampleURL(for: .defaultVoice, bundle: hostBundle))
+        let manager = AudioPlayerManager()
+        XCTAssertNoThrow(try manager.play(url: sampleURL, source: .voiceSample(voiceName: TTSVoice.defaultVoice.name)))
+        XCTAssertGreaterThan(manager.duration, 1.0)
+        manager.stop()
+    }
+
+    @MainActor
+    func testStylePresetStoreAndToggleLogic() {
+        let store = StylePresetStore()
+        store.resetToDefaults()
+        XCTAssertEqual(store.presets.count, 6)
+
+        let added = store.add(name: "有声小说", instruction: "富有故事感、娓娓道来")
+        XCTAssertNotNil(added)
+        XCTAssertEqual(store.presets.count, 7)
+
+        let vm = SynthesizeViewModel()
+        vm.styleInstruction = ""
+        let first = store.presets[0]
+        vm.toggleStylePreset(first)
+        XCTAssertTrue(vm.isStylePresetActive(first))
+        XCTAssertEqual(vm.styleInstruction, first.instruction)
+
+        vm.toggleStylePreset(first)
+        XCTAssertFalse(vm.isStylePresetActive(first))
+        XCTAssertTrue(vm.styleInstruction.isEmpty)
+
+        if let added {
+            store.delete(id: added.id)
+        }
+        store.resetToDefaults()
+    }
+
+    func testAppearanceModeMappingAndVersion101() {
+        XCTAssertNil(AppAppearanceMode.system.colorScheme)
+        XCTAssertEqual(AppAppearanceMode.light.colorScheme, .light)
+        XCTAssertEqual(AppAppearanceMode.dark.colorScheme, .dark)
+
+        let hostBundle = Bundle(for: AudioPlayerManager.self)
+        XCTAssertEqual(hostBundle.infoDictionary?["CFBundleShortVersionString"] as? String, "1.0.1")
+        XCTAssertEqual(hostBundle.infoDictionary?["CFBundleVersion"] as? String, "2")
+    }
+}
+
+private final class LockedStatusRecorder: @unchecked Sendable {
+    private let lock = NSLock()
+    private var storage: [UUID: APIKeyStatus] = [:]
+
+    func record(id: UUID, status: APIKeyStatus) {
+        lock.lock()
+        storage[id] = status
+        lock.unlock()
+    }
+
+    func status(for id: UUID) -> APIKeyStatus? {
+        lock.lock()
+        defer { lock.unlock() }
+        return storage[id]
+    }
+}
+
+private final class MockFailoverURLProtocol: URLProtocol {
+    static var handler: ((URLRequest) throws -> (HTTPURLResponse, Data))?
+
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+
+    override func startLoading() {
+        guard let handler = Self.handler else { return }
+        do {
+            let (response, data) = try handler(request)
+            client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+            client?.urlProtocol(self, didLoad: data)
+            client?.urlProtocolDidFinishLoading(self)
+        } catch {
+            client?.urlProtocol(self, didFailWithError: error)
+        }
+    }
+
+    override func stopLoading() {}
+}

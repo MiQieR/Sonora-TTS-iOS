@@ -1,0 +1,536 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 56;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		3F9BED9913B25FB8A9AF0FA9 /* GeminiTTSApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8B7782DFE04A3DAF0CDA116B /* GeminiTTSApp.swift */; };
+		241DA858C116BCAB20FB18B3 /* Components.swift in Sources */ = {isa = PBXBuildFile; fileRef = 74F071F40E60588CE2349291 /* Components.swift */; };
+		ED40CC18B28DF42FF2BB1A3B /* DesignTokens.swift in Sources */ = {isa = PBXBuildFile; fileRef = 86A1ECA4EB9CB8CB9C11F56A /* DesignTokens.swift */; };
+		A3DD9A67E1B1BCEC9E9540D7 /* APIKeyItem.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1B5584AA3EE9119104BB697A /* APIKeyItem.swift */; };
+		AB74958C223C92B8176AD4B6 /* GeneratedSpeechItem.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3A2F2ACDBB17F907F371614B /* GeneratedSpeechItem.swift */; };
+		F5F0DE2CD34763F0A75BFE55 /* StylePreset.swift in Sources */ = {isa = PBXBuildFile; fileRef = A61E2B62F8A3C957EB23945D /* StylePreset.swift */; };
+		DCE2C53346F32615C1114325 /* TTSLanguage.swift in Sources */ = {isa = PBXBuildFile; fileRef = D76509E6D66705412ECF9F29 /* TTSLanguage.swift */; };
+		DB0EF65CD2F57DEF57CA3A8D /* TTSModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = E2FCCFF5FA3FFB6B7D41D812 /* TTSModel.swift */; };
+		DA89FB826A07BEBEFEB99A55 /* TTSVoice.swift in Sources */ = {isa = PBXBuildFile; fileRef = FA81A3E966628D9D996A0411 /* TTSVoice.swift */; };
+		FEC3341D6B0F5FEE06012A1B /* AudioCodec.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4C4F0C599B20120BC5A0754B /* AudioCodec.swift */; };
+		58E0CFB7EB1B0AC79523E3DA /* AudioPlayerManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 990251EB3148F92DC410F515 /* AudioPlayerManager.swift */; };
+		34CF8A6114377883B9E8AFAB /* GeminiTTSClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = BA327C760635A3E73F272C14 /* GeminiTTSClient.swift */; };
+		25B47A2B8F8F6584E5A3E485 /* KeychainStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 89167BC031535126265FE1A6 /* KeychainStore.swift */; };
+		08631F422F46EAE8630FA561 /* SpeechLibraryStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 49B2244944BEBBBCD47DCA19 /* SpeechLibraryStore.swift */; };
+		3F1AA8FE6D571DE6CE29E9BC /* VoiceSampleService.swift in Sources */ = {isa = PBXBuildFile; fileRef = C6530A7199A4B498CBB8AD97 /* VoiceSampleService.swift */; };
+		3A63BE8DC652002F315F5F4E /* AppState.swift in Sources */ = {isa = PBXBuildFile; fileRef = EB44D47398C30E5F70FA764B /* AppState.swift */; };
+		D2DE22BB8C0F8A30B4B30786 /* SynthesizeViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6D658267F50B1FD47E682FD2 /* SynthesizeViewModel.swift */; };
+		C4810955F50C69D8ABF6CEDA /* ShareSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0E4693B18038A5143F09EAE3 /* ShareSheet.swift */; };
+		374936A8ADC0D65A99C7709E /* AudioPlayerDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 79A8617D0E2B3299F0596A0E /* AudioPlayerDetailView.swift */; };
+		109257688A1B1E7D084C7B1A /* LibraryView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 14A6F68C6F36400BDD82B433 /* LibraryView.swift */; };
+		81A37C73B3CBA215D4AD3E7F /* RootTabView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 81A0B7619DDE3CFF54CFACEE /* RootTabView.swift */; };
+		05E145BD78F2726D2532BD9C /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0B65048CF26D01ACFAD7F363 /* SettingsView.swift */; };
+		64686624941A47A70DD50AD3 /* StylePresetManagerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A72518BE75FF6529BBD1E24 /* StylePresetManagerView.swift */; };
+		050612F656BB383376ACE07C /* LanguagePickerSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 52E84F1EB6D174015F9AD35A /* LanguagePickerSheet.swift */; };
+		4320382E42A6C134C23E4EF7 /* ModelPickerSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2E69362D1E2C4F95676A09D3 /* ModelPickerSheet.swift */; };
+		6648E7D604372BAE83F3C082 /* SynthesizeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BF78656D3BB127703A462EF9 /* SynthesizeView.swift */; };
+		01AD6FEFBEC3A7EDFA41EAE5 /* VoicePickerSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 849FB0D1A819092A020FF33F /* VoicePickerSheet.swift */; };
+		AA400DFD4219F700A8EA7668 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 86BE5228102BBE430BCEEA46 /* Assets.xcassets */; };
+		B8E27F5F751694375D0C5849 /* VoiceSamples in Resources */ = {isa = PBXBuildFile; fileRef = A764324B1FC2DC9A0E368127 /* VoiceSamples */; };
+		032D50E22B8C3AE512FC0309 /* GeminiTTSTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 10366371CACF876439E13BE2 /* GeminiTTSTests.swift */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		632419BB7A8167FC1F5E9CA0 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 98F54143AB4E86B28C3AFEE0 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = C13732C8E715C9BEE4FA51C9;
+			remoteInfo = GeminiTTS;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXFileReference section */
+		8BCD5BC4CDFDF0918087C782 /* GeminiTTS.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = GeminiTTS.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		F219C0274590DA45E4BEF1EA /* GeminiTTSTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = GeminiTTSTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		8B7782DFE04A3DAF0CDA116B /* GeminiTTSApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "GeminiTTSApp.swift"; path = "GeminiTTS/App/GeminiTTSApp.swift"; sourceTree = SOURCE_ROOT; };
+		74F071F40E60588CE2349291 /* Components.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "Components.swift"; path = "GeminiTTS/DesignSystem/Components.swift"; sourceTree = SOURCE_ROOT; };
+		86A1ECA4EB9CB8CB9C11F56A /* DesignTokens.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "DesignTokens.swift"; path = "GeminiTTS/DesignSystem/DesignTokens.swift"; sourceTree = SOURCE_ROOT; };
+		1B5584AA3EE9119104BB697A /* APIKeyItem.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "APIKeyItem.swift"; path = "GeminiTTS/Models/APIKeyItem.swift"; sourceTree = SOURCE_ROOT; };
+		3A2F2ACDBB17F907F371614B /* GeneratedSpeechItem.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "GeneratedSpeechItem.swift"; path = "GeminiTTS/Models/GeneratedSpeechItem.swift"; sourceTree = SOURCE_ROOT; };
+		A61E2B62F8A3C957EB23945D /* StylePreset.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "StylePreset.swift"; path = "GeminiTTS/Models/StylePreset.swift"; sourceTree = SOURCE_ROOT; };
+		D76509E6D66705412ECF9F29 /* TTSLanguage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "TTSLanguage.swift"; path = "GeminiTTS/Models/TTSLanguage.swift"; sourceTree = SOURCE_ROOT; };
+		E2FCCFF5FA3FFB6B7D41D812 /* TTSModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "TTSModel.swift"; path = "GeminiTTS/Models/TTSModel.swift"; sourceTree = SOURCE_ROOT; };
+		FA81A3E966628D9D996A0411 /* TTSVoice.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "TTSVoice.swift"; path = "GeminiTTS/Models/TTSVoice.swift"; sourceTree = SOURCE_ROOT; };
+		4C4F0C599B20120BC5A0754B /* AudioCodec.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "AudioCodec.swift"; path = "GeminiTTS/Services/AudioCodec.swift"; sourceTree = SOURCE_ROOT; };
+		990251EB3148F92DC410F515 /* AudioPlayerManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "AudioPlayerManager.swift"; path = "GeminiTTS/Services/AudioPlayerManager.swift"; sourceTree = SOURCE_ROOT; };
+		BA327C760635A3E73F272C14 /* GeminiTTSClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "GeminiTTSClient.swift"; path = "GeminiTTS/Services/GeminiTTSClient.swift"; sourceTree = SOURCE_ROOT; };
+		89167BC031535126265FE1A6 /* KeychainStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "KeychainStore.swift"; path = "GeminiTTS/Services/KeychainStore.swift"; sourceTree = SOURCE_ROOT; };
+		49B2244944BEBBBCD47DCA19 /* SpeechLibraryStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "SpeechLibraryStore.swift"; path = "GeminiTTS/Services/SpeechLibraryStore.swift"; sourceTree = SOURCE_ROOT; };
+		C6530A7199A4B498CBB8AD97 /* VoiceSampleService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "VoiceSampleService.swift"; path = "GeminiTTS/Services/VoiceSampleService.swift"; sourceTree = SOURCE_ROOT; };
+		EB44D47398C30E5F70FA764B /* AppState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "AppState.swift"; path = "GeminiTTS/ViewModels/AppState.swift"; sourceTree = SOURCE_ROOT; };
+		6D658267F50B1FD47E682FD2 /* SynthesizeViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "SynthesizeViewModel.swift"; path = "GeminiTTS/ViewModels/SynthesizeViewModel.swift"; sourceTree = SOURCE_ROOT; };
+		0E4693B18038A5143F09EAE3 /* ShareSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "ShareSheet.swift"; path = "GeminiTTS/Views/Components/ShareSheet.swift"; sourceTree = SOURCE_ROOT; };
+		79A8617D0E2B3299F0596A0E /* AudioPlayerDetailView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "AudioPlayerDetailView.swift"; path = "GeminiTTS/Views/Library/AudioPlayerDetailView.swift"; sourceTree = SOURCE_ROOT; };
+		14A6F68C6F36400BDD82B433 /* LibraryView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "LibraryView.swift"; path = "GeminiTTS/Views/Library/LibraryView.swift"; sourceTree = SOURCE_ROOT; };
+		81A0B7619DDE3CFF54CFACEE /* RootTabView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "RootTabView.swift"; path = "GeminiTTS/Views/RootTabView.swift"; sourceTree = SOURCE_ROOT; };
+		0B65048CF26D01ACFAD7F363 /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "SettingsView.swift"; path = "GeminiTTS/Views/Settings/SettingsView.swift"; sourceTree = SOURCE_ROOT; };
+		9A72518BE75FF6529BBD1E24 /* StylePresetManagerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "StylePresetManagerView.swift"; path = "GeminiTTS/Views/Settings/StylePresetManagerView.swift"; sourceTree = SOURCE_ROOT; };
+		52E84F1EB6D174015F9AD35A /* LanguagePickerSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "LanguagePickerSheet.swift"; path = "GeminiTTS/Views/Synthesize/LanguagePickerSheet.swift"; sourceTree = SOURCE_ROOT; };
+		2E69362D1E2C4F95676A09D3 /* ModelPickerSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "ModelPickerSheet.swift"; path = "GeminiTTS/Views/Synthesize/ModelPickerSheet.swift"; sourceTree = SOURCE_ROOT; };
+		BF78656D3BB127703A462EF9 /* SynthesizeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "SynthesizeView.swift"; path = "GeminiTTS/Views/Synthesize/SynthesizeView.swift"; sourceTree = SOURCE_ROOT; };
+		849FB0D1A819092A020FF33F /* VoicePickerSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "VoicePickerSheet.swift"; path = "GeminiTTS/Views/Synthesize/VoicePickerSheet.swift"; sourceTree = SOURCE_ROOT; };
+		86BE5228102BBE430BCEEA46 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; name = "Assets.xcassets"; path = "GeminiTTS/Resources/Assets.xcassets"; sourceTree = SOURCE_ROOT; };
+		A764324B1FC2DC9A0E368127 /* VoiceSamples */ = {isa = PBXFileReference; lastKnownFileType = folder; name = "VoiceSamples"; path = "GeminiTTS/Resources/VoiceSamples"; sourceTree = SOURCE_ROOT; };
+		141BE85673A1D7CFB5CE3F07 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; name = "Info.plist"; path = "GeminiTTS/Resources/Info.plist"; sourceTree = SOURCE_ROOT; };
+		10366371CACF876439E13BE2 /* GeminiTTSTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "GeminiTTSTests.swift"; path = "GeminiTTSTests/GeminiTTSTests.swift"; sourceTree = SOURCE_ROOT; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		0C7F27D735ED0D86190305F0 /* Frameworks */ = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+		4A675AF9B1361023D153D34C /* Frameworks */ = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		E50290A24C49A459B43487C5 = {
+			isa = PBXGroup;
+			children = (
+				69F8D45498D7E20DA99BB780 /* GeminiTTS */,
+				BFC937463906E5DB7A02A37C /* GeminiTTSTests */,
+				328EC33DF3954DC9B83FA285 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		328EC33DF3954DC9B83FA285 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				8BCD5BC4CDFDF0918087C782 /* GeminiTTS.app */,
+				F219C0274590DA45E4BEF1EA /* GeminiTTSTests.xctest */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		69F8D45498D7E20DA99BB780 /* GeminiTTS */ = {
+			isa = PBXGroup;
+			children = (
+				0F83DCB784A665FD6B96D775 /* App */,
+				0D710B89D3D9177D4DBB3D41 /* DesignSystem */,
+				4234DB3106F30AD90B8EE9EA /* Models */,
+				FA4BDCF3D49D2F396DD56B0B /* Services */,
+				02FF9EB4F605FC280B3B781E /* ViewModels */,
+				DD810A246105509B453B9248 /* Views */,
+				1C0EFCB5E7C37F32EB044A72 /* Resources */,
+			);
+			name = "GeminiTTS";
+			sourceTree = "<group>";
+		};
+		0F83DCB784A665FD6B96D775 /* App */ = {
+			isa = PBXGroup;
+			children = (
+				8B7782DFE04A3DAF0CDA116B /* GeminiTTSApp.swift */,
+			);
+			name = "App";
+			sourceTree = "<group>";
+		};
+		0D710B89D3D9177D4DBB3D41 /* DesignSystem */ = {
+			isa = PBXGroup;
+			children = (
+				74F071F40E60588CE2349291 /* Components.swift */,
+				86A1ECA4EB9CB8CB9C11F56A /* DesignTokens.swift */,
+			);
+			name = "DesignSystem";
+			sourceTree = "<group>";
+		};
+		4234DB3106F30AD90B8EE9EA /* Models */ = {
+			isa = PBXGroup;
+			children = (
+				1B5584AA3EE9119104BB697A /* APIKeyItem.swift */,
+				3A2F2ACDBB17F907F371614B /* GeneratedSpeechItem.swift */,
+				A61E2B62F8A3C957EB23945D /* StylePreset.swift */,
+				D76509E6D66705412ECF9F29 /* TTSLanguage.swift */,
+				E2FCCFF5FA3FFB6B7D41D812 /* TTSModel.swift */,
+				FA81A3E966628D9D996A0411 /* TTSVoice.swift */,
+			);
+			name = "Models";
+			sourceTree = "<group>";
+		};
+		1C0EFCB5E7C37F32EB044A72 /* Resources */ = {
+			isa = PBXGroup;
+			children = (
+				86BE5228102BBE430BCEEA46 /* Assets.xcassets */,
+				A764324B1FC2DC9A0E368127 /* VoiceSamples */,
+				141BE85673A1D7CFB5CE3F07 /* Info.plist */,
+			);
+			name = "Resources";
+			sourceTree = "<group>";
+		};
+		FA4BDCF3D49D2F396DD56B0B /* Services */ = {
+			isa = PBXGroup;
+			children = (
+				4C4F0C599B20120BC5A0754B /* AudioCodec.swift */,
+				990251EB3148F92DC410F515 /* AudioPlayerManager.swift */,
+				BA327C760635A3E73F272C14 /* GeminiTTSClient.swift */,
+				89167BC031535126265FE1A6 /* KeychainStore.swift */,
+				49B2244944BEBBBCD47DCA19 /* SpeechLibraryStore.swift */,
+				C6530A7199A4B498CBB8AD97 /* VoiceSampleService.swift */,
+			);
+			name = "Services";
+			sourceTree = "<group>";
+		};
+		02FF9EB4F605FC280B3B781E /* ViewModels */ = {
+			isa = PBXGroup;
+			children = (
+				EB44D47398C30E5F70FA764B /* AppState.swift */,
+				6D658267F50B1FD47E682FD2 /* SynthesizeViewModel.swift */,
+			);
+			name = "ViewModels";
+			sourceTree = "<group>";
+		};
+		DD810A246105509B453B9248 /* Views */ = {
+			isa = PBXGroup;
+			children = (
+				25A25852B5ED5E0D4C38F40F /* Components */,
+				6733E47871A905C5364D7204 /* Library */,
+				81A0B7619DDE3CFF54CFACEE /* RootTabView.swift */,
+				9F8EE2A582A921572DD06971 /* Settings */,
+				E67143ACB8F3A2326DA46E96 /* Synthesize */,
+			);
+			name = "Views";
+			sourceTree = "<group>";
+		};
+		25A25852B5ED5E0D4C38F40F /* Components */ = {
+			isa = PBXGroup;
+			children = (
+				0E4693B18038A5143F09EAE3 /* ShareSheet.swift */,
+			);
+			name = "Components";
+			sourceTree = "<group>";
+		};
+		6733E47871A905C5364D7204 /* Library */ = {
+			isa = PBXGroup;
+			children = (
+				79A8617D0E2B3299F0596A0E /* AudioPlayerDetailView.swift */,
+				14A6F68C6F36400BDD82B433 /* LibraryView.swift */,
+			);
+			name = "Library";
+			sourceTree = "<group>";
+		};
+		9F8EE2A582A921572DD06971 /* Settings */ = {
+			isa = PBXGroup;
+			children = (
+				0B65048CF26D01ACFAD7F363 /* SettingsView.swift */,
+				9A72518BE75FF6529BBD1E24 /* StylePresetManagerView.swift */,
+			);
+			name = "Settings";
+			sourceTree = "<group>";
+		};
+		E67143ACB8F3A2326DA46E96 /* Synthesize */ = {
+			isa = PBXGroup;
+			children = (
+				52E84F1EB6D174015F9AD35A /* LanguagePickerSheet.swift */,
+				2E69362D1E2C4F95676A09D3 /* ModelPickerSheet.swift */,
+				BF78656D3BB127703A462EF9 /* SynthesizeView.swift */,
+				849FB0D1A819092A020FF33F /* VoicePickerSheet.swift */,
+			);
+			name = "Synthesize";
+			sourceTree = "<group>";
+		};
+		BFC937463906E5DB7A02A37C /* GeminiTTSTests */ = {
+			isa = PBXGroup;
+			children = (
+				10366371CACF876439E13BE2 /* GeminiTTSTests.swift */,
+			);
+			name = "GeminiTTSTests";
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		C13732C8E715C9BEE4FA51C9 /* GeminiTTS */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = A296CF4B7E708AB4E80076A9 /* Build configuration list for PBXNativeTarget "GeminiTTS" */;
+			buildPhases = (
+				78FA0473450BEAD0DB82E3CF /* Sources */,
+				0C7F27D735ED0D86190305F0 /* Frameworks */,
+				FE3A9AA62E912D99594D3F9E /* Resources */,
+			);
+			buildRules = ();
+			dependencies = ();
+			name = GeminiTTS;
+			productName = GeminiTTS;
+			productReference = 8BCD5BC4CDFDF0918087C782 /* GeminiTTS.app */;
+			productType = "com.apple.product-type.application";
+		};
+		64BCB755386F844C96A2A5B0 /* GeminiTTSTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = BBD1A4309DD6635F34F23AFF /* Build configuration list for PBXNativeTarget "GeminiTTSTests" */;
+			buildPhases = (
+				404CA01F755C58722EDD73EB /* Sources */,
+				4A675AF9B1361023D153D34C /* Frameworks */,
+				505FFA93A7FB229B699300E7 /* Resources */,
+			);
+			buildRules = ();
+			dependencies = (
+				87F75CA355C5294767588B49 /* PBXTargetDependency */,
+			);
+			name = GeminiTTSTests;
+			productName = GeminiTTSTests;
+			productReference = F219C0274590DA45E4BEF1EA /* GeminiTTSTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		98F54143AB4E86B28C3AFEE0 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = 1;
+				LastSwiftUpdateCheck = 1600;
+				LastUpgradeCheck = 1600;
+				TargetAttributes = {
+					C13732C8E715C9BEE4FA51C9 = { CreatedOnToolsVersion = 16.0; };
+					64BCB755386F844C96A2A5B0 = { CreatedOnToolsVersion = 16.0; TestTargetID = C13732C8E715C9BEE4FA51C9; };
+				};
+			};
+			buildConfigurationList = 41A2CC2D5321B7BB2E956CA5 /* Build configuration list for PBXProject "GeminiTTS" */;
+			compatibilityVersion = "Xcode 14.0";
+			developmentRegion = zh-Hans;
+			hasScannedForEncodings = 0;
+			knownRegions = (en, zh-Hans, Base);
+			mainGroup = E50290A24C49A459B43487C5;
+			productRefGroup = 328EC33DF3954DC9B83FA285 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				C13732C8E715C9BEE4FA51C9 /* GeminiTTS */,
+				64BCB755386F844C96A2A5B0 /* GeminiTTSTests */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		FE3A9AA62E912D99594D3F9E /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				AA400DFD4219F700A8EA7668 /* Assets.xcassets in Resources */,
+				B8E27F5F751694375D0C5849 /* VoiceSamples in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		505FFA93A7FB229B699300E7 /* Resources */ = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		78FA0473450BEAD0DB82E3CF /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				3F9BED9913B25FB8A9AF0FA9 /* GeminiTTSApp.swift in Sources */,
+				241DA858C116BCAB20FB18B3 /* Components.swift in Sources */,
+				ED40CC18B28DF42FF2BB1A3B /* DesignTokens.swift in Sources */,
+				A3DD9A67E1B1BCEC9E9540D7 /* APIKeyItem.swift in Sources */,
+				AB74958C223C92B8176AD4B6 /* GeneratedSpeechItem.swift in Sources */,
+				F5F0DE2CD34763F0A75BFE55 /* StylePreset.swift in Sources */,
+				DCE2C53346F32615C1114325 /* TTSLanguage.swift in Sources */,
+				DB0EF65CD2F57DEF57CA3A8D /* TTSModel.swift in Sources */,
+				DA89FB826A07BEBEFEB99A55 /* TTSVoice.swift in Sources */,
+				FEC3341D6B0F5FEE06012A1B /* AudioCodec.swift in Sources */,
+				58E0CFB7EB1B0AC79523E3DA /* AudioPlayerManager.swift in Sources */,
+				34CF8A6114377883B9E8AFAB /* GeminiTTSClient.swift in Sources */,
+				25B47A2B8F8F6584E5A3E485 /* KeychainStore.swift in Sources */,
+				08631F422F46EAE8630FA561 /* SpeechLibraryStore.swift in Sources */,
+				3F1AA8FE6D571DE6CE29E9BC /* VoiceSampleService.swift in Sources */,
+				3A63BE8DC652002F315F5F4E /* AppState.swift in Sources */,
+				D2DE22BB8C0F8A30B4B30786 /* SynthesizeViewModel.swift in Sources */,
+				C4810955F50C69D8ABF6CEDA /* ShareSheet.swift in Sources */,
+				374936A8ADC0D65A99C7709E /* AudioPlayerDetailView.swift in Sources */,
+				109257688A1B1E7D084C7B1A /* LibraryView.swift in Sources */,
+				81A37C73B3CBA215D4AD3E7F /* RootTabView.swift in Sources */,
+				05E145BD78F2726D2532BD9C /* SettingsView.swift in Sources */,
+				64686624941A47A70DD50AD3 /* StylePresetManagerView.swift in Sources */,
+				050612F656BB383376ACE07C /* LanguagePickerSheet.swift in Sources */,
+				4320382E42A6C134C23E4EF7 /* ModelPickerSheet.swift in Sources */,
+				6648E7D604372BAE83F3C082 /* SynthesizeView.swift in Sources */,
+				01AD6FEFBEC3A7EDFA41EAE5 /* VoicePickerSheet.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		404CA01F755C58722EDD73EB /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				032D50E22B8C3AE512FC0309 /* GeminiTTSTests.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		87F75CA355C5294767588B49 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = C13732C8E715C9BEE4FA51C9 /* GeminiTTS */;
+			targetProxy = 632419BB7A8167FC1F5E9CA0 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
+/* Begin XCBuildConfiguration section */
+		89E1FD6268CC0F221A2BE178 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CODE_SIGNING_ALLOWED = NO;
+				CODE_SIGNING_REQUIRED = NO;
+				COPY_PHASE_STRIP = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				MTL_FAST_MATH = YES;
+				SDKROOT = iphoneos;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_TESTABILITY = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG $(inherited)";
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+			};
+			name = Debug;
+		};
+		E6DE6C99132752C914FEF632 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CODE_SIGNING_ALLOWED = NO;
+				CODE_SIGNING_REQUIRED = NO;
+				COPY_PHASE_STRIP = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				MTL_FAST_MATH = YES;
+				SDKROOT = iphoneos;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_NS_ASSERTIONS = NO;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				VALIDATE_PRODUCT = YES;
+			};
+			name = Release;
+		};
+		E9B2E96ABC5F6856F2BE79CF /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_IDENTITY = "";
+				CODE_SIGNING_ALLOWED = NO;
+				CODE_SIGNING_REQUIRED = NO;
+				CURRENT_PROJECT_VERSION = 2;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = "GeminiTTS/Resources/Info.plist";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 1.0.1;
+				PRODUCT_BUNDLE_IDENTIFIER = "com.geminitts.studio";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				ENABLE_TESTABILITY = YES;
+			};
+			name = Debug;
+		};
+		5A8C91857F674E16E2724F47 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_IDENTITY = "";
+				CODE_SIGNING_ALLOWED = NO;
+				CODE_SIGNING_REQUIRED = NO;
+				CURRENT_PROJECT_VERSION = 2;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = "GeminiTTS/Resources/Info.plist";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 1.0.1;
+				PRODUCT_BUNDLE_IDENTIFIER = "com.geminitts.studio";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+			};
+			name = Release;
+		};
+		FCB48D8F88BCDB0ED9FADFD7 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_IDENTITY = "";
+				CODE_SIGNING_ALLOWED = NO;
+				CODE_SIGNING_REQUIRED = NO;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				PRODUCT_BUNDLE_IDENTIFIER = "com.geminitts.studio.tests";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/GeminiTTS.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/GeminiTTS";
+			};
+			name = Debug;
+		};
+		942EEBBACD6C88CAE7F29B29 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_IDENTITY = "";
+				CODE_SIGNING_ALLOWED = NO;
+				CODE_SIGNING_REQUIRED = NO;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				PRODUCT_BUNDLE_IDENTIFIER = "com.geminitts.studio.tests";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/GeminiTTS.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/GeminiTTS";
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		41A2CC2D5321B7BB2E956CA5 /* Build configuration list for PBXProject "GeminiTTS" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				89E1FD6268CC0F221A2BE178 /* Debug */,
+				E6DE6C99132752C914FEF632 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		A296CF4B7E708AB4E80076A9 /* Build configuration list for PBXNativeTarget "GeminiTTS" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				E9B2E96ABC5F6856F2BE79CF /* Debug */,
+				5A8C91857F674E16E2724F47 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		BBD1A4309DD6635F34F23AFF /* Build configuration list for PBXNativeTarget "GeminiTTSTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				FCB48D8F88BCDB0ED9FADFD7 /* Debug */,
+				942EEBBACD6C88CAE7F29B29 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = 98F54143AB4E86B28C3AFEE0 /* Project object */;
+}
