@@ -148,6 +148,20 @@ final class AppState: ObservableObject {
         }
     }
 
+    /// 跳转到指定时间点并开始播放语音库条目（用于点击文段跳播）
+    func playLibraryItem(_ item: GeneratedSpeechItem, startingAt time: TimeInterval) {
+        let fileURL = libraryStore.audioURL(for: item)
+        guard FileManager.default.fileExists(atPath: fileURL.path) else {
+            showToast("音频文件已丢失", style: .error)
+            return
+        }
+        do {
+            try audioPlayer.play(url: fileURL, source: .speechItem(item), startingAt: time)
+        } catch {
+            showToast("无法播放音频：\(error.localizedDescription)", style: .error)
+        }
+    }
+
     /// 导出单个语音文件（WAV 或 M4A）并唤起系统分享/存到文件面板
     func exportAudioFile(wavURL: URL, title: String, formatOverride: ExportAudioFormat? = nil) {
         let format = formatOverride ?? exportFormat

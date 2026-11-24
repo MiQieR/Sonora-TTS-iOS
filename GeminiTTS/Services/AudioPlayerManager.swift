@@ -77,7 +77,32 @@ final class AudioPlayerManager: NSObject, ObservableObject {
             }
             return
         }
+        try startPlaying(url: url, source: source, startingAt: 0)
+    }
 
+    /// 原子跳转到指定时间点并开始播放（若已是当前音源直接 seek + resume，避免从 0s 起播杂音）
+    func play(url: URL, source: ActivePlaybackSource, startingAt time: TimeInterval) throws {
+        if activeSource == source, activeURL == url, let player {
+            let clamped = min(max(0, time), max(0, player.duration - 0.05))
+            player.currentTime = clamped
+            currentTime = clamped
+            if !player.isPlaying {
+                try? activateAudioSession()
+                if source.supportsSpeedControl {
+                    player.rate = playbackRate
+                }
+                if player.play() {
+                    isPlaying = true
+                    startTimer()
+                }
+            }
+            updateNowPlayingInfo()
+            return
+        }
+        try startPlaying(url: url, source: source, startingAt: time)
+    }
+
+    private func startPlaying(url: URL, source: ActivePlaybackSource, startingAt time: TimeInterval) throws {
         stop()
         try activateAudioSession()
 
@@ -87,11 +112,16 @@ final class AudioPlayerManager: NSObject, ObservableObject {
         newPlayer.rate = source.supportsSpeedControl ? playbackRate : 1.0
         newPlayer.prepareToPlay()
 
+        let clampedStart = min(max(0, time), max(0, newPlayer.duration - 0.05))
+        if clampedStart > 0 {
+            newPlayer.currentTime = clampedStart
+        }
+
         self.player = newPlayer
         self.activeURL = url
         self.activeSource = source
         self.duration = newPlayer.duration
-        self.currentTime = 0
+        self.currentTime = clampedStart
 
         if newPlayer.play() {
             isPlaying = true
