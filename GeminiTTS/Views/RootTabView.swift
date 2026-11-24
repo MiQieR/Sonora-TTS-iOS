@@ -27,8 +27,8 @@ struct RootTabView: View {
             }
             .tint(DS.ColorToken.accent)
 
-            // 语音库正在播放且未处于多选模式时，在非合成页的 Tab 上方停靠迷你播放条
-            if appState.selectedTab != .synthesize && !(appState.selectedTab == .library && appState.isLibrarySelecting) {
+            // 仅在离开详情播放器、不在合成页且未处于语音库多选模式时展示迷你播放条
+            if appState.shouldShowMiniPlayer {
                 MiniPlayerBar()
                     .padding(.bottom, 56)
             }

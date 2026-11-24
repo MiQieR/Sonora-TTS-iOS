@@ -85,6 +85,12 @@ struct AudioPlayerDetailView: View {
         .navigationTitle(liveItem.title)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(.hidden, for: .tabBar)
+        .onAppear {
+            appState.activePlayerDetailCount += 1
+        }
+        .onDisappear {
+            appState.activePlayerDetailCount = max(0, appState.activePlayerDetailCount - 1)
+        }
         .toolbar {
             ToolbarItemGroup(placement: .topBarTrailing) {
                 Button {

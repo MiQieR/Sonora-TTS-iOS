@@ -21,6 +21,14 @@ final class AppState: ObservableObject {
     @Published var playerSheetItem: GeneratedSpeechItem?
     @Published var isLibrarySelecting: Bool = false
     @Published var isPreparingBatchExport: Bool = false
+    /// 当前可见的详情播放器页面计数，> 0 时自动隐藏全局迷你播放条
+    @Published var activePlayerDetailCount: Int = 0
+
+    var shouldShowMiniPlayer: Bool {
+        selectedTab != .synthesize
+            && activePlayerDetailCount == 0
+            && !(selectedTab == .library && isLibrarySelecting)
+    }
 
     @Published var appearanceMode: AppAppearanceMode {
         didSet { UserDefaults.standard.set(appearanceMode.rawValue, forKey: Keys.appearanceMode) }
