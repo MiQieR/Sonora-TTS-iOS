@@ -218,14 +218,14 @@ final class GeminiTTSTests: XCTestCase {
         store.resetToDefaults()
     }
 
-    func testAppearanceModeMappingAndVersion102() {
+    func testAppearanceModeMappingAndVersion103() {
         XCTAssertNil(AppAppearanceMode.system.colorScheme)
         XCTAssertEqual(AppAppearanceMode.light.colorScheme, .light)
         XCTAssertEqual(AppAppearanceMode.dark.colorScheme, .dark)
 
         let hostBundle = Bundle(for: AudioPlayerManager.self)
-        XCTAssertEqual(hostBundle.infoDictionary?["CFBundleShortVersionString"] as? String, "1.0.2")
-        XCTAssertEqual(hostBundle.infoDictionary?["CFBundleVersion"] as? String, "3")
+        XCTAssertEqual(hostBundle.infoDictionary?["CFBundleShortVersionString"] as? String, "1.0.3")
+        XCTAssertEqual(hostBundle.infoDictionary?["CFBundleVersion"] as? String, "4")
     }
 
     @MainActor
