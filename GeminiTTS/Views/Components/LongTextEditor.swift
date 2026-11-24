@@ -110,7 +110,16 @@ struct LongTextEditor: UIViewRepresentable {
     let placeholder: String
     let showInlineTags: Bool
     let inlineTags: [InlineSpeechTag]
+    let appearanceMode: AppAppearanceMode
     let controller: LongTextEditorController
+
+    private var uiInterfaceStyle: UIUserInterfaceStyle {
+        switch appearanceMode {
+        case .system: return .unspecified
+        case .light: return .light
+        case .dark: return .dark
+        }
+    }
 
     func makeCoordinator() -> Coordinator {
         Coordinator(parent: self)
@@ -168,6 +177,8 @@ struct LongTextEditor: UIViewRepresentable {
         )
         accessory.setTagsVisible(showInlineTags)
         accessory.updateCharCount(text.trimmingCharacters(in: .whitespacesAndNewlines).count)
+        accessory.overrideUserInterfaceStyle = uiInterfaceStyle
+        textView.overrideUserInterfaceStyle = uiInterfaceStyle
         textView.inputAccessoryView = accessory
         context.coordinator.accessoryView = accessory
 
@@ -182,7 +193,9 @@ struct LongTextEditor: UIViewRepresentable {
         context.coordinator.parent = self
         controller.textView = textView
 
-        // 颜色适配（切换明亮/暗色模式时同步）
+        // 颜色与外观模式适配（切换明亮/暗色模式时同步正文和键盘工具栏）
+        textView.overrideUserInterfaceStyle = uiInterfaceStyle
+        context.coordinator.accessoryView?.overrideUserInterfaceStyle = uiInterfaceStyle
         textView.textColor = UIColor(DS.ColorToken.textPrimary)
         var attrs = textView.typingAttributes
         attrs[.foregroundColor] = UIColor(DS.ColorToken.textPrimary)
@@ -306,11 +319,13 @@ struct LongTextEditor: UIViewRepresentable {
 /// 键盘顶部自适应工具栏（高度 48pt）：
 /// 左：等宽字数统计 | 中：横向平滑可滚动的内联标记胶囊（永不折行/不挤爆） | 右：强调色「完成」按钮
 final class KeyboardTagAccessoryView: UIInputView {
+    private let solidBackgroundView = UIView()
     private let countLabel = UILabel()
     private let tagsScrollView = UIScrollView()
     private let tagsStackView = UIStackView()
     private let doneButton = UIButton(type: .system)
     private let topDivider = UIView()
+    private let bottomDivider = UIView()
     private let fadeMaskLayer = CAGradientLayer()
     private let tagsContainer = UIView()
 
@@ -325,8 +340,11 @@ final class KeyboardTagAccessoryView: UIInputView {
     ) {
         self.onInsertTag = onInsertTag
         self.onDone = onDone
-        super.init(frame: CGRect(x: 0, y: 0, width: UIScreen.main.bounds.width, height: 48), inputViewStyle: .keyboard)
+        // 使用 .default + 显式不透明底层视图，避免 iOS 26/27 下 .keyboard 样式过透导致与正文重影
+        super.init(frame: CGRect(x: 0, y: 0, width: UIScreen.main.bounds.width, height: 48), inputViewStyle: .default)
         self.allowsSelfSizing = true
+        self.isOpaque = true
+        self.backgroundColor = UIColor(DS.ColorToken.surface)
         setupUI(tags: tags)
     }
 
@@ -339,10 +357,20 @@ final class KeyboardTagAccessoryView: UIInputView {
     }
 
     private func setupUI(tags: [InlineSpeechTag]) {
-        // 顶部 0.5pt 精细分割线
+        // 铺满全宽高的纯色不透明背景层，彻底遮蔽后方滚动正文
+        solidBackgroundView.backgroundColor = UIColor(DS.ColorToken.surface)
+        solidBackgroundView.isOpaque = true
+        solidBackgroundView.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(solidBackgroundView)
+
+        // 顶部与底部 0.5pt 精细分割线
         topDivider.backgroundColor = UIColor(DS.ColorToken.hairline)
         topDivider.translatesAutoresizingMaskIntoConstraints = false
         addSubview(topDivider)
+
+        bottomDivider.backgroundColor = UIColor(DS.ColorToken.hairline)
+        bottomDivider.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(bottomDivider)
 
         // 左侧等宽字数统计
         countLabel.font = UIFont.monospacedDigitSystemFont(ofSize: 12, weight: .medium)
@@ -409,10 +437,20 @@ final class KeyboardTagAccessoryView: UIInputView {
         NSLayoutConstraint.activate([
             heightAnchor.constraint(equalToConstant: 48),
 
+            solidBackgroundView.topAnchor.constraint(equalTo: topAnchor),
+            solidBackgroundView.bottomAnchor.constraint(equalTo: bottomAnchor),
+            solidBackgroundView.leadingAnchor.constraint(equalTo: leadingAnchor),
+            solidBackgroundView.trailingAnchor.constraint(equalTo: trailingAnchor),
+
             topDivider.topAnchor.constraint(equalTo: topAnchor),
             topDivider.leadingAnchor.constraint(equalTo: leadingAnchor),
             topDivider.trailingAnchor.constraint(equalTo: trailingAnchor),
             topDivider.heightAnchor.constraint(equalToConstant: 0.5),
+
+            bottomDivider.bottomAnchor.constraint(equalTo: bottomAnchor),
+            bottomDivider.leadingAnchor.constraint(equalTo: leadingAnchor),
+            bottomDivider.trailingAnchor.constraint(equalTo: trailingAnchor),
+            bottomDivider.heightAnchor.constraint(equalToConstant: 0.5),
 
             countLabel.leadingAnchor.constraint(equalTo: safeAreaLayoutGuide.leadingAnchor, constant: 12),
             countLabel.centerYAnchor.constraint(equalTo: centerYAnchor),
@@ -442,7 +480,7 @@ final class KeyboardTagAccessoryView: UIInputView {
     private func makeTagButton(item: InlineSpeechTag) -> UIButton {
         var config = UIButton.Configuration.filled()
         config.title = item.label
-        config.baseBackgroundColor = UIColor(DS.ColorToken.surface)
+        config.baseBackgroundColor = UIColor(DS.ColorToken.surfaceSecondary)
         config.baseForegroundColor = UIColor(DS.ColorToken.textPrimary)
         config.cornerStyle = .medium
         config.contentInsets = NSDirectionalEdgeInsets(top: 5, leading: 10, bottom: 5, trailing: 10)

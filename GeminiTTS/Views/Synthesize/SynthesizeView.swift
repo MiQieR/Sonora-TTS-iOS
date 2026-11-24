@@ -353,6 +353,7 @@ struct SynthesizeView: View {
                     placeholder: "输入或粘贴需要朗读的文字，支持数百至数千字长文本自动分句合成…",
                     showInlineTags: viewModel.selectedModel.isGemini38,
                     inlineTags: InlineSpeechTag.gemini38Tags,
+                    appearanceMode: appState.appearanceMode,
                     controller: textEditorController
                 )
                 .frame(height: 220)
