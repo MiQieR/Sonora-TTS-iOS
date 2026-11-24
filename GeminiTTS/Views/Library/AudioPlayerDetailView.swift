@@ -13,8 +13,18 @@ struct AudioPlayerDetailView: View {
     @State private var readerFontSize: CGFloat = 16
     @State private var isScrubbing: Bool = false
     @State private var scrubTime: TimeInterval = 0
+    /// 用户主动手动滑屏浏览原文时暂时让出控制权，不与用户抢滚动
+    @State private var isUserBrowsing: Bool = false
+    /// 一次性预计算的原文加权时间轴，避免每 100ms 重复切词
+    @State private var timeline: TranscriptTimeline
 
     private let speedOptions: [Float] = [0.75, 1.0, 1.25, 1.5, 2.0]
+    private let scrollAnchor = UnitPoint(x: 0.5, y: 0.36)
+
+    init(item: GeneratedSpeechItem) {
+        self.item = item
+        self._timeline = State(initialValue: TranscriptTimeline(text: item.originalText))
+    }
 
     private var liveItem: GeneratedSpeechItem {
         libraryStore.items.first(where: { $0.id == item.id }) ?? item
@@ -38,28 +48,9 @@ struct AudioPlayerDetailView: View {
         return max(0.1, d)
     }
 
-    /// 将原文按段落拆解，结合当前播放进度计算近似朗读段落高亮
-    private var paragraphs: [String] {
-        let raw = liveItem.originalText
-            .components(separatedBy: .newlines)
-            .map { $0.trimmingCharacters(in: .whitespaces) }
-            .filter { !$0.isEmpty }
-        return raw.isEmpty ? [liveItem.originalText] : raw
-    }
-
     private var activeParagraphIndex: Int? {
         guard isCurrent && (isPlaying || displayedTime > 0.05) else { return nil }
-        let totalChars = max(1, paragraphs.reduce(0) { $0 + $1.count })
-        let progress = min(1.0, max(0.0, displayedTime / displayedDuration))
-        let targetCharOffset = Int(Double(totalChars) * progress)
-        var running = 0
-        for (idx, p) in paragraphs.enumerated() {
-            running += p.count
-            if targetCharOffset <= running {
-                return idx
-            }
-        }
-        return paragraphs.count - 1
+        return timeline.segmentIndex(at: displayedTime, duration: displayedDuration)
     }
 
     var body: some View {
@@ -67,14 +58,72 @@ struct AudioPlayerDetailView: View {
             DS.ColorToken.background.ignoresSafeArea()
 
             VStack(spacing: 0) {
-                // 原文阅读滚动区
-                ScrollView {
-                    VStack(alignment: .leading, spacing: DS.Space.lg) {
-                        metadataHeader
-                        transcriptCard
+                ScrollViewReader { proxy in
+                    ZStack(alignment: .bottomTrailing) {
+                        ScrollView {
+                            VStack(alignment: .leading, spacing: DS.Space.lg) {
+                                metadataHeader
+                                transcriptCard(proxy: proxy)
+                            }
+                            .padding(DS.Space.lg)
+                            .padding(.bottom, DS.Space.xxl)
+                        }
+                        .simultaneousGesture(
+                            DragGesture(minimumDistance: 14)
+                                .onChanged { _ in
+                                    if activeParagraphIndex != nil && !isUserBrowsing {
+                                        withAnimation(DS.Motion.quick) {
+                                            isUserBrowsing = true
+                                        }
+                                    }
+                                }
+                        )
+                        .onChange(of: activeParagraphIndex) { _, newIndex in
+                            guard let newIndex, !isUserBrowsing, !isScrubbing else { return }
+                            scrollToSegment(newIndex, proxy: proxy, animated: true)
+                        }
+                        .onChange(of: isPlaying) { _, nowPlaying in
+                            if nowPlaying, let idx = activeParagraphIndex, !isUserBrowsing {
+                                scrollToSegment(idx, proxy: proxy, animated: true)
+                            }
+                        }
+                        .onChange(of: isScrubbing) { _, scrubbing in
+                            if !scrubbing, let idx = activeParagraphIndex {
+                                scrollToSegment(idx, proxy: proxy, animated: true)
+                            }
+                        }
+
+                        // 用户手动滑走浏览别处时，提供轻巧的“回到正在朗读”悬浮按钮
+                        if isUserBrowsing, let activeIdx = activeParagraphIndex {
+                            Button {
+                                UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                                withAnimation(DS.Motion.quick) {
+                                    isUserBrowsing = false
+                                }
+                                scrollToSegment(activeIdx, proxy: proxy, animated: true)
+                            } label: {
+                                HStack(spacing: DS.Space.xs) {
+                                    Image(systemName: "waveform")
+                                        .font(.system(size: 12, weight: .semibold))
+                                    Text("回到正在朗读")
+                                        .font(DS.Typography.caption(scheme))
+                                        .fontWeight(.semibold)
+                                }
+                                .foregroundStyle(.white)
+                                .padding(.horizontal, DS.Space.md)
+                                .frame(height: 36)
+                                .background(
+                                    Capsule(style: .continuous)
+                                        .fill(DS.ColorToken.accent)
+                                        .shadow(color: .black.opacity(scheme == .dark ? 0.45 : 0.16), radius: 10, y: 4)
+                                )
+                            }
+                            .buttonStyle(DSButtonStyle())
+                            .padding(.trailing, DS.Space.lg)
+                            .padding(.bottom, DS.Space.md)
+                            .transition(.scale(scale: 0.92).combined(with: .opacity))
+                        }
                     }
-                    .padding(DS.Space.lg)
-                    .padding(.bottom, DS.Space.xl)
                 }
 
                 // 底部原生音频播放控制台（Safe Area 避让，LTR 进度条）
@@ -134,6 +183,24 @@ struct AudioPlayerDetailView: View {
         }
     }
 
+    private func scrollToSegment(_ index: Int, proxy: ScrollViewProxy, animated: Bool) {
+        if animated {
+            withAnimation(.easeInOut(duration: 0.32)) {
+                proxy.scrollTo(index, anchor: scrollAnchor)
+            }
+        } else {
+            proxy.scrollTo(index, anchor: scrollAnchor)
+        }
+    }
+
+    private func jumpToSegment(_ index: Int, proxy: ScrollViewProxy) {
+        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        let targetTime = timeline.startTime(forSegmentIndex: index, duration: displayedDuration)
+        isUserBrowsing = false
+        appState.playLibraryItem(liveItem, startingAt: targetTime)
+        scrollToSegment(index, proxy: proxy, animated: true)
+    }
+
     private var metadataHeader: some View {
         DSCard(padding: DS.Space.md) {
             VStack(alignment: .leading, spacing: DS.Space.sm) {
@@ -174,7 +241,7 @@ struct AudioPlayerDetailView: View {
         }
     }
 
-    private var transcriptCard: some View {
+    private func transcriptCard(proxy: ScrollViewProxy) -> some View {
         DSCard(padding: DS.Space.lg) {
             VStack(alignment: .leading, spacing: DS.Space.md) {
                 HStack {
@@ -232,28 +299,20 @@ struct AudioPlayerDetailView: View {
 
                 DSHairlineDivider()
 
-                VStack(alignment: .leading, spacing: DS.Space.md) {
-                    ForEach(Array(paragraphs.enumerated()), id: \.offset) { index, paragraph in
-                        let highlighted = activeParagraphIndex == index
-                        Text(paragraph)
-                            .font(.system(size: readerFontSize, weight: highlighted ? .medium : .regular))
-                            .lineSpacing(readerFontSize * 0.55)
-                            .foregroundStyle(
-                                highlighted
-                                    ? DS.ColorToken.textPrimary
-                                    : (activeParagraphIndex == nil ? DS.ColorToken.textPrimary : DS.ColorToken.textSecondary)
-                            )
-                            .padding(.horizontal, highlighted ? DS.Space.md : 0)
-                            .padding(.vertical, highlighted ? DS.Space.sm : 0)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .background(
-                                RoundedRectangle(cornerRadius: DS.Radius.sm, style: .continuous)
-                                    .fill(highlighted ? DS.ColorToken.accent.opacity(0.10) : Color.clear)
-                            )
-                            .textSelection(.enabled)
-                            .animation(DS.Motion.quick, value: highlighted)
+                // 独立 Equatable 视图：仅在 activeParagraphIndex 或字号变化时更新，彻底隔绝 100ms 进度刷新
+                TranscriptSegmentsList(
+                    segments: timeline.segments,
+                    activeIndex: activeParagraphIndex,
+                    fontSize: readerFontSize,
+                    onTapSegment: { idx in
+                        jumpToSegment(idx, proxy: proxy)
+                    },
+                    onCopySegment: { text in
+                        UIPasteboard.general.string = text
+                        appState.showToast("已复制该段原文", style: .success)
                     }
-                }
+                )
+                .equatable()
             }
         }
     }
@@ -274,10 +333,12 @@ struct AudioPlayerDetailView: View {
                     onEditingChanged: { editing in
                         isScrubbing = editing
                         if !editing {
+                            isUserBrowsing = false
                             if !isCurrent {
-                                appState.togglePlayLibraryItem(liveItem)
+                                appState.playLibraryItem(liveItem, startingAt: scrubTime)
+                            } else {
+                                audioPlayer.seek(to: scrubTime)
                             }
-                            audioPlayer.seek(to: scrubTime)
                         }
                     }
                 )
@@ -296,7 +357,6 @@ struct AudioPlayerDetailView: View {
             .padding(.horizontal, DS.Space.lg)
 
             HStack(spacing: DS.Space.xl) {
-                // 倍速按钮
                 Menu {
                     ForEach(speedOptions, id: \.self) { rate in
                         Button {
@@ -329,12 +389,16 @@ struct AudioPlayerDetailView: View {
                     tint: DS.ColorToken.textPrimary
                 ) {
                     if isCurrent {
+                        isUserBrowsing = false
                         audioPlayer.skip(by: -10)
                     }
                 }
 
                 Button {
                     UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                    if !isPlaying {
+                        isUserBrowsing = false
+                    }
                     appState.togglePlayLibraryItem(liveItem)
                 } label: {
                     Image(systemName: isPlaying ? "pause.fill" : "play.fill")
@@ -352,6 +416,7 @@ struct AudioPlayerDetailView: View {
                     tint: DS.ColorToken.textPrimary
                 ) {
                     if isCurrent {
+                        isUserBrowsing = false
                         audioPlayer.skip(by: 10)
                     }
                 }
@@ -371,5 +436,102 @@ struct AudioPlayerDetailView: View {
             .padding(.bottom, DS.Space.md)
         }
         .background(DS.ColorToken.surface)
+    }
+}
+
+// MARK: - 零重排、纯 GPU 合成动效的原文段落列表
+
+private struct TranscriptSegmentsList: View, Equatable {
+    let segments: [TranscriptSegment]
+    let activeIndex: Int?
+    let fontSize: CGFloat
+    let onTapSegment: (Int) -> Void
+    let onCopySegment: (String) -> Void
+
+    static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.segments == rhs.segments
+            && lhs.activeIndex == rhs.activeIndex
+            && lhs.fontSize == rhs.fontSize
+    }
+
+    var body: some View {
+        let hasActive = activeIndex != nil
+        VStack(alignment: .leading, spacing: DS.Space.xs) {
+            ForEach(segments) { segment in
+                TranscriptSegmentRow(
+                    text: segment.text,
+                    fontSize: fontSize,
+                    isHighlighted: activeIndex == segment.id,
+                    isDimmed: hasActive && activeIndex != segment.id,
+                    onTap: { onTapSegment(segment.id) },
+                    onCopy: { onCopySegment(segment.text) }
+                )
+                .equatable()
+                .id(segment.id)
+            }
+        }
+    }
+}
+
+/// 单段文段行：固定几何尺寸（恒定 padding 与字重）杜绝 CoreText 重排掉帧，全部过渡动效走纯 GPU opacity + transform
+private struct TranscriptSegmentRow: View, Equatable {
+    let text: String
+    let fontSize: CGFloat
+    let isHighlighted: Bool
+    let isDimmed: Bool
+    let onTap: () -> Void
+    let onCopy: () -> Void
+
+    static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.text == rhs.text
+            && lhs.fontSize == rhs.fontSize
+            && lhs.isHighlighted == rhs.isHighlighted
+            && lhs.isDimmed == rhs.isDimmed
+    }
+
+    var body: some View {
+        Text(text)
+            .font(.system(size: fontSize, weight: .regular))
+            .lineSpacing(fontSize * 0.55)
+            .foregroundStyle(DS.ColorToken.textPrimary)
+            .opacity(isDimmed ? 0.48 : 1.0)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.leading, 14)
+            .padding(.trailing, 12)
+            .padding(.vertical, 10)
+            .background(
+                ZStack(alignment: .leading) {
+                    RoundedRectangle(cornerRadius: DS.Radius.sm, style: .continuous)
+                        .fill(DS.ColorToken.accent.opacity(0.11))
+                        .opacity(isHighlighted ? 1.0 : 0.0)
+
+                    Capsule(style: .continuous)
+                        .fill(DS.ColorToken.accent)
+                        .frame(width: 3)
+                        .padding(.vertical, 8)
+                        .padding(.leading, 4)
+                        .opacity(isHighlighted ? 1.0 : 0.0)
+                        .scaleEffect(y: isHighlighted ? 1.0 : 0.35, anchor: .center)
+                }
+            )
+            .contentShape(Rectangle())
+            .onTapGesture {
+                onTap()
+            }
+            .contextMenu {
+                Button {
+                    onTap()
+                } label: {
+                    Label("从此处播放", systemImage: "play.fill")
+                }
+
+                Button {
+                    onCopy()
+                } label: {
+                    Label("复制此段", systemImage: "doc.on.doc")
+                }
+            }
+            .animation(.easeOut(duration: 0.24), value: isHighlighted)
+            .animation(.easeOut(duration: 0.24), value: isDimmed)
     }
 }
