@@ -218,14 +218,50 @@ final class GeminiTTSTests: XCTestCase {
         store.resetToDefaults()
     }
 
-    func testAppearanceModeMappingAndVersion103() {
+    func testAppearanceModeMappingAndVersion104() {
         XCTAssertNil(AppAppearanceMode.system.colorScheme)
         XCTAssertEqual(AppAppearanceMode.light.colorScheme, .light)
         XCTAssertEqual(AppAppearanceMode.dark.colorScheme, .dark)
 
         let hostBundle = Bundle(for: AudioPlayerManager.self)
-        XCTAssertEqual(hostBundle.infoDictionary?["CFBundleShortVersionString"] as? String, "1.0.3")
-        XCTAssertEqual(hostBundle.infoDictionary?["CFBundleVersion"] as? String, "4")
+        XCTAssertEqual(hostBundle.infoDictionary?["CFBundleShortVersionString"] as? String, "1.0.4")
+        XCTAssertEqual(hostBundle.infoDictionary?["CFBundleVersion"] as? String, "5")
+    }
+
+    func testTranscriptTimelineBidirectionalMapping() {
+        let text = """
+        第一段比较简短。
+        第二段的内容明显更长一些，包含逗号停顿，以及更多的中文描述文字，用于验证加权时长占比是否合理！
+        第三段结尾。<short pause> 感谢收听。
+        """
+        let timeline = TranscriptTimeline(text: text)
+        XCTAssertEqual(timeline.segments.count, 3)
+        XCTAssertEqual(timeline.segments[0].startFraction, 0, accuracy: 0.0001)
+        XCTAssertEqual(timeline.segments[2].endFraction, 1.0, accuracy: 0.0001)
+
+        // 第二段权重应显著大于第一段
+        let span0 = timeline.segments[0].endFraction - timeline.segments[0].startFraction
+        let span1 = timeline.segments[1].endFraction - timeline.segments[1].startFraction
+        XCTAssertGreaterThan(span1, span0 * 2.0)
+
+        // 点击任意段落计算出的 startTime 反查段落索引应严格命中自身
+        let totalDuration: TimeInterval = 60.0
+        for idx in 0..<timeline.segments.count {
+            let start = timeline.startTime(forSegmentIndex: idx, duration: totalDuration)
+            let resolved = timeline.segmentIndex(at: start + 0.05, duration: totalDuration)
+            XCTAssertEqual(resolved, idx)
+        }
+    }
+
+    @MainActor
+    func testAudioPlayerAtomicSeekStart() throws {
+        let hostBundle = Bundle(for: AudioPlayerManager.self)
+        let sampleURL = try XCTUnwrap(VoiceSampleService.bundledSampleURL(for: .defaultVoice, bundle: hostBundle))
+        let manager = AudioPlayerManager()
+        try manager.play(url: sampleURL, source: .voiceSample(voiceName: TTSVoice.defaultVoice.name), startingAt: 1.5)
+        XCTAssertEqual(manager.currentTime, 1.5, accuracy: 0.2)
+        XCTAssertTrue(manager.isPlaying)
+        manager.stop()
     }
 
     @MainActor
