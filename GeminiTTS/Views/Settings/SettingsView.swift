@@ -11,7 +11,6 @@ struct SettingsView: View {
     @State private var showBatchImportSheet = false
     @State private var editingKey: APIKeyItem?
     @State private var testingKeyID: UUID?
-    @State private var sampleCacheSizeBytes: Int64 = 0
     @State private var showBaseURLSheet = false
 
     private var appVersionLabel: String {
@@ -39,9 +38,6 @@ struct SettingsView: View {
             }
             .navigationTitle("设置")
             .navigationBarTitleDisplayMode(.large)
-            .task {
-                await refreshCacheSize()
-            }
             .sheet(isPresented: $showAddKeySheet) {
                 AddOrEditKeySheet(existingItem: nil)
             }
@@ -446,27 +442,6 @@ struct SettingsView: View {
                                 .foregroundStyle(DS.ColorToken.textSecondary)
                         }
                         Spacer()
-                        if sampleCacheSizeBytes > 0 {
-                            Button {
-                                Task {
-                                    await appState.voiceSampleService.clearCache()
-                                    await refreshCacheSize()
-                                    appState.showToast("已清理额外试听缓存", style: .success)
-                                }
-                            } label: {
-                                Text("清理缓存")
-                                    .font(DS.Typography.caption(scheme))
-                                    .fontWeight(.medium)
-                                    .foregroundStyle(DS.ColorToken.accent)
-                                    .padding(.horizontal, DS.Space.md)
-                                    .frame(height: 36)
-                                    .background(
-                                        RoundedRectangle(cornerRadius: DS.Radius.sm, style: .continuous)
-                                            .fill(DS.ColorToken.accent.opacity(0.10))
-                                    )
-                            }
-                            .buttonStyle(DSButtonStyle())
-                        }
                     }
                     .padding(.horizontal, DS.Space.lg)
                     .padding(.vertical, DS.Space.md)
@@ -509,10 +484,6 @@ struct SettingsView: View {
                 style: result.status == .healthy ? .success : .error
             )
         }
-    }
-
-    private func refreshCacheSize() async {
-        sampleCacheSizeBytes = await appState.voiceSampleService.totalCacheSizeBytes()
     }
 }
 

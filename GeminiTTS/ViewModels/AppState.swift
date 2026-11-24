@@ -64,6 +64,12 @@ final class AppState: ObservableObject {
         } else {
             self.autoSaveToLibrary = UserDefaults.standard.bool(forKey: Keys.autoSave)
         }
+
+        // 静默清理旧版本可能遗留的远程试听音频缓存，全部 30 个音色已内置于 App Bundle
+        let sampleService = self.voiceSampleService
+        Task.detached(priority: .utility) {
+            await sampleService.clearCache()
+        }
     }
 
     func showToast(_ text: String, style: ToastMessage.Style = .info) {
