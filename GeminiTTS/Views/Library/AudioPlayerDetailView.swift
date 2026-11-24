@@ -13,6 +13,7 @@ struct AudioPlayerDetailView: View {
     @State private var readerFontSize: CGFloat = 16
     @State private var isScrubbing: Bool = false
     @State private var scrubTime: TimeInterval = 0
+    @State private var showSpeedPopover: Bool = false
     /// 用户主动手动滑屏浏览原文时暂时让出控制权，不与用户抢滚动
     @State private var isUserBrowsing: Bool = false
     /// 一次性预计算的原文加权时间轴，避免每 100ms 重复切词
@@ -357,21 +358,11 @@ struct AudioPlayerDetailView: View {
             .padding(.horizontal, DS.Space.lg)
 
             HStack(spacing: DS.Space.xl) {
-                Menu {
-                    ForEach(speedOptions, id: \.self) { rate in
-                        Button {
-                            audioPlayer.playbackRate = rate
-                        } label: {
-                            HStack {
-                                Text(String(format: "%.2gx", rate))
-                                if abs(audioPlayer.playbackRate - rate) < 0.01 {
-                                    Image(systemName: "checkmark")
-                                }
-                            }
-                        }
-                    }
+                Button {
+                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                    showSpeedPopover.toggle()
                 } label: {
-                    Text(String(format: "%.2gx", audioPlayer.playbackRate))
+                    Text(formatSpeedLabel(audioPlayer.playbackRate))
                         .font(DS.Typography.caption(scheme))
                         .monospacedDigit()
                         .fontWeight(.semibold)
@@ -381,6 +372,13 @@ struct AudioPlayerDetailView: View {
                             RoundedRectangle(cornerRadius: DS.Radius.sm, style: .continuous)
                                 .fill(DS.ColorToken.surfaceSecondary)
                         )
+                }
+                .buttonStyle(DSButtonStyle())
+                .accessibilityLabel("切换播放倍速")
+                .popover(isPresented: $showSpeedPopover, attachmentAnchor: .rect(.bounds), arrowEdge: .bottom) {
+                    speedPickerPopover
+                        .presentationCompactAdaptation(.popover)
+                        .preferredColorScheme(appState.appearanceMode.colorScheme)
                 }
 
                 DSIconButton(
@@ -435,6 +433,42 @@ struct AudioPlayerDetailView: View {
             }
             .padding(.bottom, DS.Space.md)
         }
+        .background(DS.ColorToken.surface)
+    }
+
+    private func formatSpeedLabel(_ rate: Float) -> String {
+        let scaled = Int((rate * 100).rounded())
+        if scaled % 10 == 0 {
+            return String(format: "%.1fx", rate)
+        }
+        return String(format: "%.2fx", rate)
+    }
+
+    /// 紧凑居中对齐的倍速选择 Popover（固定宽度 104pt、所有选项严格居中、当前倍速以高亮胶囊标识）
+    private var speedPickerPopover: some View {
+        VStack(spacing: DS.Space.xs) {
+            ForEach(speedOptions, id: \.self) { rate in
+                let isSelected = abs(audioPlayer.playbackRate - rate) < 0.01
+                Button {
+                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                    audioPlayer.playbackRate = rate
+                    showSpeedPopover = false
+                } label: {
+                    Text(formatSpeedLabel(rate))
+                        .font(.system(size: 14, weight: isSelected ? .semibold : .regular))
+                        .monospacedDigit()
+                        .foregroundStyle(isSelected ? DS.ColorToken.accent : DS.ColorToken.textPrimary)
+                        .frame(width: 88, height: 38)
+                        .background(
+                            RoundedRectangle(cornerRadius: DS.Radius.sm, style: .continuous)
+                                .fill(isSelected ? DS.ColorToken.accent.opacity(0.12) : Color.clear)
+                        )
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(DSButtonStyle())
+            }
+        }
+        .padding(DS.Space.sm)
         .background(DS.ColorToken.surface)
     }
 }
