@@ -218,14 +218,69 @@ final class GeminiTTSTests: XCTestCase {
         store.resetToDefaults()
     }
 
-    func testAppearanceModeMappingAndVersion101() {
+    func testAppearanceModeMappingAndVersion102() {
         XCTAssertNil(AppAppearanceMode.system.colorScheme)
         XCTAssertEqual(AppAppearanceMode.light.colorScheme, .light)
         XCTAssertEqual(AppAppearanceMode.dark.colorScheme, .dark)
 
         let hostBundle = Bundle(for: AudioPlayerManager.self)
-        XCTAssertEqual(hostBundle.infoDictionary?["CFBundleShortVersionString"] as? String, "1.0.1")
-        XCTAssertEqual(hostBundle.infoDictionary?["CFBundleVersion"] as? String, "2")
+        XCTAssertEqual(hostBundle.infoDictionary?["CFBundleShortVersionString"] as? String, "1.0.2")
+        XCTAssertEqual(hostBundle.infoDictionary?["CFBundleVersion"] as? String, "3")
+    }
+
+    @MainActor
+    func testInlineTagInsertionAtCursorMidText() {
+        let original = "今天天气真好我们去散步吧"
+        // 在“今天天气真好”后面（UTF-16 offset = 6）插入 <short pause>
+        let result = LongTextEditorController.insertingInlineTag("<short pause>", into: original, at: NSRange(location: 6, length: 0))
+        XCTAssertEqual(result.text, "今天天气真好 <short pause> 我们去散步吧")
+        XCTAssertEqual(result.cursorLocation, 6 + (" <short pause> " as NSString).length)
+
+        // 在选中文本上替换插入
+        let replaced = LongTextEditorController.insertingInlineTag("<laugh>", into: "你好世界", at: NSRange(location: 2, length: 2))
+        XCTAssertEqual(replaced.text, "你好 <laugh>")
+    }
+
+    func testBatchExportDeduplicatesIdenticalTitles() async throws {
+        let pcm = Data(repeating: 0x22, count: 4800)
+        let wav = AudioCodec.encodeWAV(pcmData: pcm)
+        let tmp = FileManager.default.temporaryDirectory
+        let src1 = tmp.appendingPathComponent("src1_\(UUID().uuidString).wav")
+        let src2 = tmp.appendingPathComponent("src2_\(UUID().uuidString).wav")
+        try wav.write(to: src1)
+        try wav.write(to: src2)
+        defer {
+            try? FileManager.default.removeItem(at: src1)
+            try? FileManager.default.removeItem(at: src2)
+        }
+
+        let urls = try await AudioCodec.prepareBatchExportCopies(
+            entries: [(src1, "测试标题"), (src2, "测试标题")],
+            format: .wav
+        )
+        XCTAssertEqual(urls.count, 2)
+        XCTAssertNotEqual(urls[0].lastPathComponent, urls[1].lastPathComponent)
+        XCTAssertEqual(urls[0].lastPathComponent, "测试标题.wav")
+        XCTAssertEqual(urls[1].lastPathComponent, "测试标题_2.wav")
+        for u in urls {
+            XCTAssertTrue(FileManager.default.fileExists(atPath: u.path))
+        }
+    }
+
+    @MainActor
+    func testMiniPlayerHiddenInsidePlayerDetailAndLibrarySelection() {
+        let state = AppState()
+        state.selectedTab = .library
+        XCTAssertTrue(state.shouldShowMiniPlayer)
+
+        state.activePlayerDetailCount = 1
+        XCTAssertFalse(state.shouldShowMiniPlayer)
+
+        state.activePlayerDetailCount = 0
+        XCTAssertTrue(state.shouldShowMiniPlayer)
+
+        state.isLibrarySelecting = true
+        XCTAssertFalse(state.shouldShowMiniPlayer)
     }
 }
 
