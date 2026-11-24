@@ -152,10 +152,10 @@ enum AudioCodec {
     }
 
     /// 将本地 WAV 转码为轻量化 M4A (AAC)，便于快速分享与下载
-    static func exportM4A(from wavURL: URL, outputFileName: String) async throws -> URL {
-        let tempDir = FileManager.default.temporaryDirectory
+    static func exportM4A(from wavURL: URL, outputFileName: String, directory: URL? = nil) async throws -> URL {
+        let targetDir = directory ?? FileManager.default.temporaryDirectory
         let safeName = sanitizeFilename(outputFileName)
-        let destinationURL = tempDir.appendingPathComponent("\(safeName).m4a")
+        let destinationURL = targetDir.appendingPathComponent("\(safeName).m4a")
         if FileManager.default.fileExists(atPath: destinationURL.path) {
             try? FileManager.default.removeItem(at: destinationURL)
         }
@@ -179,19 +179,48 @@ enum AudioCodec {
         return destinationURL
     }
 
-    static func prepareExportCopy(from wavURL: URL, title: String, format: ExportAudioFormat) async throws -> URL {
+    static func prepareExportCopy(from wavURL: URL, title: String, format: ExportAudioFormat, directory: URL? = nil) async throws -> URL {
+        let targetDir = directory ?? FileManager.default.temporaryDirectory
         let safeName = sanitizeFilename(title)
         switch format {
         case .wav:
-            let dest = FileManager.default.temporaryDirectory.appendingPathComponent("\(safeName).wav")
+            let dest = targetDir.appendingPathComponent("\(safeName).wav")
             if FileManager.default.fileExists(atPath: dest.path) {
                 try? FileManager.default.removeItem(at: dest)
             }
             try FileManager.default.copyItem(at: wavURL, to: dest)
             return dest
         case .m4a:
-            return try await exportM4A(from: wavURL, outputFileName: safeName)
+            return try await exportM4A(from: wavURL, outputFileName: safeName, directory: targetDir)
         }
+    }
+
+    /// 批量导出多条语音文件：自动分配独立导出目录并对同名文件追加序号防覆盖
+    static func prepareBatchExportCopies(
+        entries: [(wavURL: URL, title: String)],
+        format: ExportAudioFormat
+    ) async throws -> [URL] {
+        let batchDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("GeminiTTS_Export_\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: batchDir, withIntermediateDirectories: true)
+
+        var usedNames: [String: Int] = [:]
+        var results: [URL] = []
+
+        for entry in entries {
+            let base = sanitizeFilename(entry.title)
+            let count = (usedNames[base] ?? 0) + 1
+            usedNames[base] = count
+            let uniqueTitle = count == 1 ? base : "\(base)_\(count)"
+            let url = try await prepareExportCopy(
+                from: entry.wavURL,
+                title: uniqueTitle,
+                format: format,
+                directory: batchDir
+            )
+            results.append(url)
+        }
+        return results
     }
 
     static func sanitizeFilename(_ raw: String) -> String {

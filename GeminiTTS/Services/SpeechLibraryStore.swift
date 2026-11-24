@@ -82,10 +82,15 @@ final class SpeechLibraryStore: ObservableObject {
     }
 
     func delete(id: UUID) {
-        guard let index = items.firstIndex(where: { $0.id == id }) else { return }
-        let item = items[index]
-        try? FileManager.default.removeItem(at: audioURL(for: item))
-        items.remove(at: index)
+        delete(ids: [id])
+    }
+
+    func delete(ids: Set<UUID>) {
+        guard !ids.isEmpty else { return }
+        for item in items where ids.contains(item.id) {
+            try? FileManager.default.removeItem(at: audioURL(for: item))
+        }
+        items.removeAll(where: { ids.contains($0.id) })
         persist()
     }
 

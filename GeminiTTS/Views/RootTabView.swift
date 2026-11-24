@@ -27,8 +27,8 @@ struct RootTabView: View {
             }
             .tint(DS.ColorToken.accent)
 
-            // 语音库正在播放时，在非播放器详情页的 Tab 上方停靠迷你播放条
-            if appState.selectedTab != .synthesize {
+            // 语音库正在播放且未处于多选模式时，在非合成页的 Tab 上方停靠迷你播放条
+            if appState.selectedTab != .synthesize && !(appState.selectedTab == .library && appState.isLibrarySelecting) {
                 MiniPlayerBar()
                     .padding(.bottom, 56)
             }
@@ -43,7 +43,7 @@ struct RootTabView: View {
             }
         }
         .sheet(item: $appState.activeExportPayload) { payload in
-            ShareSheet(activityItems: [payload.fileURL])
+            ShareSheet(activityItems: payload.fileURLs)
         }
         .sheet(item: $appState.playerSheetItem) { item in
             NavigationStack {

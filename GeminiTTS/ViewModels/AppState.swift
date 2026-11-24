@@ -9,7 +9,7 @@ enum AppTab: Int, Hashable {
 
 struct ExportPayload: Identifiable {
     let id = UUID()
-    let fileURL: URL
+    let fileURLs: [URL]
 }
 
 @MainActor
@@ -19,6 +19,8 @@ final class AppState: ObservableObject {
     @Published var loadingSampleVoiceName: String?
     @Published var activeExportPayload: ExportPayload?
     @Published var playerSheetItem: GeneratedSpeechItem?
+    @Published var isLibrarySelecting: Bool = false
+    @Published var isPreparingBatchExport: Bool = false
 
     @Published var appearanceMode: AppAppearanceMode {
         didSet { UserDefaults.standard.set(appearanceMode.rawValue, forKey: Keys.appearanceMode) }
@@ -138,16 +140,46 @@ final class AppState: ObservableObject {
         }
     }
 
-    /// 导出语音文件（WAV 或 M4A）并唤起系统分享/存到文件面板
+    /// 导出单个语音文件（WAV 或 M4A）并唤起系统分享/存到文件面板
     func exportAudioFile(wavURL: URL, title: String, formatOverride: ExportAudioFormat? = nil) {
         let format = formatOverride ?? exportFormat
         Task { [weak self] in
             guard let self else { return }
             do {
                 let preparedURL = try await AudioCodec.prepareExportCopy(from: wavURL, title: title, format: format)
-                self.activeExportPayload = ExportPayload(fileURL: preparedURL)
+                self.activeExportPayload = ExportPayload(fileURLs: [preparedURL])
             } catch {
                 self.showToast("导出失败：\(error.localizedDescription)", style: .error)
+            }
+        }
+    }
+
+    /// 批量导出多条语音文件并一次性唤起系统分享 / 保存到「文件」面板
+    func exportAudioFiles(_ items: [GeneratedSpeechItem], formatOverride: ExportAudioFormat? = nil, onFinished: (() -> Void)? = nil) {
+        guard !items.isEmpty, !isPreparingBatchExport else { return }
+        let format = formatOverride ?? exportFormat
+        let entries: [(wavURL: URL, title: String)] = items.compactMap { item in
+            let url = libraryStore.audioURL(for: item)
+            guard FileManager.default.fileExists(atPath: url.path) else { return nil }
+            return (url, item.title)
+        }
+        guard !entries.isEmpty else {
+            showToast("所选音频文件不可用", style: .error)
+            return
+        }
+
+        isPreparingBatchExport = true
+        Task { [weak self] in
+            guard let self else { return }
+            defer {
+                self.isPreparingBatchExport = false
+                onFinished?()
+            }
+            do {
+                let urls = try await AudioCodec.prepareBatchExportCopies(entries: entries, format: format)
+                self.activeExportPayload = ExportPayload(fileURLs: urls)
+            } catch {
+                self.showToast("批量导出失败：\(error.localizedDescription)", style: .error)
             }
         }
     }

@@ -18,6 +18,10 @@ struct LibraryView: View {
     @State private var renameDraft: String = ""
     @State private var deleteTarget: GeneratedSpeechItem?
 
+    // 批量多选状态
+    @State private var selectedIDs: Set<UUID> = []
+    @State private var showBatchDeleteConfirm = false
+
     private var filteredItems: [GeneratedSpeechItem] {
         libraryStore.items.filter { item in
             if filter == .favorites && !item.isFavorite {
@@ -32,10 +36,24 @@ struct LibraryView: View {
         }
     }
 
+    private var selectedItems: [GeneratedSpeechItem] {
+        filteredItems.filter { selectedIDs.contains($0.id) }
+    }
+
+    private var allFilteredSelected: Bool {
+        !filteredItems.isEmpty && filteredItems.allSatisfy { selectedIDs.contains($0.id) }
+    }
+
+    private var hasMiniPlayerOverlay: Bool {
+        if case .speechItem = audioPlayer.activeSource {
+            return !appState.isLibrarySelecting
+        }
+        return false
+    }
+
     var body: some View {
         NavigationStack {
             ZStack {
-                // 全屏铺底背景，彻底避免空态或窄内容时左右漏黑边
                 DS.ColorToken.background.ignoresSafeArea()
 
                 if libraryStore.items.isEmpty {
@@ -49,8 +67,55 @@ struct LibraryView: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
             }
-            .navigationTitle("语音库")
-            .navigationBarTitleDisplayMode(.large)
+            .navigationTitle(appState.isLibrarySelecting ? "已选 \(selectedIDs.count) 项" : "语音库")
+            .navigationBarTitleDisplayMode(appState.isLibrarySelecting ? .inline : .large)
+            .toolbar {
+                if !libraryStore.items.isEmpty {
+                    if appState.isLibrarySelecting {
+                        ToolbarItem(placement: .topBarLeading) {
+                            Button(allFilteredSelected ? "取消全选" : "全选") {
+                                toggleSelectAll()
+                            }
+                            .font(DS.Typography.body(scheme))
+                            .disabled(filteredItems.isEmpty)
+                        }
+                        ToolbarItem(placement: .topBarTrailing) {
+                            Button("完成") {
+                                exitSelectionMode()
+                            }
+                            .font(DS.Typography.body(scheme))
+                            .fontWeight(.semibold)
+                        }
+                    } else {
+                        ToolbarItem(placement: .topBarTrailing) {
+                            Button("选择") {
+                                enterSelectionMode()
+                            }
+                            .font(DS.Typography.body(scheme))
+                        }
+                    }
+                }
+            }
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                if appState.isLibrarySelecting {
+                    batchActionBar
+                        .transition(.move(edge: .bottom).combined(with: .opacity))
+                }
+            }
+            .animation(DS.Motion.quick, value: appState.isLibrarySelecting)
+            .onChange(of: libraryStore.items.count) { _, newCount in
+                if newCount == 0 && appState.isLibrarySelecting {
+                    exitSelectionMode()
+                } else {
+                    let validIDs = Set(libraryStore.items.map(\.id))
+                    selectedIDs = selectedIDs.intersection(validIDs)
+                }
+            }
+            .onDisappear {
+                if appState.selectedTab != .library && appState.isLibrarySelecting {
+                    exitSelectionMode()
+                }
+            }
             .navigationDestination(for: GeneratedSpeechItem.self) { item in
                 AudioPlayerDetailView(item: item)
             }
@@ -89,8 +154,67 @@ struct LibraryView: View {
             } message: {
                 Text("删除后将同时移除本地音频文件与原文记录。")
             }
+            .confirmationDialog(
+                "确认删除选中的 \(selectedIDs.count) 条语音？",
+                isPresented: $showBatchDeleteConfirm,
+                titleVisibility: .visible
+            ) {
+                Button("删除 \(selectedIDs.count) 条语音", role: .destructive) {
+                    performBatchDelete()
+                }
+                Button("取消", role: .cancel) {}
+            } message: {
+                Text("删除后将同时移除对应的本地音频文件与原文记录，无法恢复。")
+            }
         }
     }
+
+    // MARK: - Selection Helpers
+
+    private func enterSelectionMode() {
+        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        selectedIDs.removeAll()
+        appState.isLibrarySelecting = true
+    }
+
+    private func exitSelectionMode() {
+        selectedIDs.removeAll()
+        appState.isLibrarySelecting = false
+    }
+
+    private func toggleSelection(for id: UUID) {
+        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        if selectedIDs.contains(id) {
+            selectedIDs.remove(id)
+        } else {
+            selectedIDs.insert(id)
+        }
+    }
+
+    private func toggleSelectAll() {
+        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        if allFilteredSelected {
+            let filteredSet = Set(filteredItems.map(\.id))
+            selectedIDs.subtract(filteredSet)
+        } else {
+            selectedIDs.formUnion(filteredItems.map(\.id))
+        }
+    }
+
+    private func performBatchDelete() {
+        let idsToDelete = selectedIDs
+        guard !idsToDelete.isEmpty else { return }
+
+        if case .speechItem(let playing) = audioPlayer.activeSource, idsToDelete.contains(playing.id) {
+            audioPlayer.stop()
+        }
+        libraryStore.delete(ids: idsToDelete)
+        exitSelectionMode()
+        UINotificationFeedbackGenerator().notificationOccurred(.success)
+        appState.showToast("已删除 \(idsToDelete.count) 条语音", style: .info)
+    }
+
+    // MARK: - Subviews
 
     private var filterHeader: some View {
         VStack(spacing: DS.Space.md) {
@@ -153,17 +277,44 @@ struct LibraryView: View {
                 }
             }
             .padding(DS.Space.lg)
-            .padding(.bottom, 84)
+            .padding(.bottom, hasMiniPlayerOverlay ? 76 : DS.Space.sm)
         }
         .scrollDismissesKeyboard(.interactively)
     }
 
     private func speechCard(_ item: GeneratedSpeechItem) -> some View {
         let isPlaying = audioPlayer.isPlayingSpeechItem(item.id)
+        let isSelecting = appState.isLibrarySelecting
+        let isSelected = selectedIDs.contains(item.id)
 
-        return DSCard(padding: DS.Space.lg) {
-            VStack(alignment: .leading, spacing: DS.Space.md) {
-                HStack(alignment: .top, spacing: DS.Space.md) {
+        return Group {
+            if isSelecting {
+                Button {
+                    toggleSelection(for: item.id)
+                } label: {
+                    cardContent(item: item, isPlaying: isPlaying, isSelecting: true, isSelected: isSelected)
+                }
+                .buttonStyle(DSButtonStyle())
+            } else {
+                cardContent(item: item, isPlaying: isPlaying, isSelecting: false, isSelected: false)
+            }
+        }
+    }
+
+    private func cardContent(
+        item: GeneratedSpeechItem,
+        isPlaying: Bool,
+        isSelecting: Bool,
+        isSelected: Bool
+    ) -> some View {
+        VStack(alignment: .leading, spacing: DS.Space.md) {
+            HStack(alignment: .top, spacing: DS.Space.md) {
+                if isSelecting {
+                    Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
+                        .font(.system(size: 22))
+                        .foregroundStyle(isSelected ? DS.ColorToken.accent : DS.ColorToken.textTertiary)
+                        .frame(width: DS.Touch.minTarget, height: DS.Touch.minTarget)
+                } else {
                     DSIconButton(
                         systemImage: isPlaying ? "pause.fill" : "play.fill",
                         accessibilityLabel: isPlaying ? "暂停 \(item.title)" : "播放 \(item.title)",
@@ -172,30 +323,13 @@ struct LibraryView: View {
                     ) {
                         appState.togglePlayLibraryItem(item)
                     }
+                }
 
+                if isSelecting {
+                    itemTextPreview(item)
+                } else {
                     NavigationLink(value: item) {
-                        VStack(alignment: .leading, spacing: DS.Space.xs) {
-                            HStack(spacing: DS.Space.xs) {
-                                Text(item.title)
-                                    .font(DS.Typography.title(scheme))
-                                    .foregroundStyle(DS.ColorToken.textPrimary)
-                                    .lineLimit(1)
-                                if item.isFavorite {
-                                    Image(systemName: "star.fill")
-                                        .font(.system(size: 11))
-                                        .foregroundStyle(DS.ColorToken.warning)
-                                }
-                            }
-
-                            Text(item.previewExcerpt)
-                                .font(DS.Typography.body(scheme))
-                                .foregroundStyle(DS.ColorToken.textSecondary)
-                                .lineLimit(2)
-                                .lineSpacing(4)
-                                .multilineTextAlignment(.leading)
-                        }
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .contentShape(Rectangle())
+                        itemTextPreview(item)
                     }
                     .buttonStyle(.plain)
 
@@ -248,24 +382,136 @@ struct LibraryView: View {
                             .contentShape(Rectangle())
                     }
                 }
+            }
 
-                DSHairlineDivider()
+            DSHairlineDivider()
 
-                HStack(spacing: DS.Space.sm) {
-                    DSBadge(text: item.voiceName)
-                    DSBadge(text: item.formattedDuration)
-                        .monospacedDigit()
-                    Text(item.formattedFileSize)
-                        .font(DS.Typography.caption(scheme))
-                        .monospacedDigit()
-                        .foregroundStyle(DS.ColorToken.textTertiary)
-                    Spacer(minLength: 0)
-                    Text(item.createdAt, format: .dateTime.month().day().hour().minute())
-                        .font(DS.Typography.caption(scheme))
-                        .monospacedDigit()
-                        .foregroundStyle(DS.ColorToken.textTertiary)
+            HStack(spacing: DS.Space.sm) {
+                DSBadge(text: item.voiceName)
+                DSBadge(text: item.formattedDuration)
+                    .monospacedDigit()
+                Text(item.formattedFileSize)
+                    .font(DS.Typography.caption(scheme))
+                    .monospacedDigit()
+                    .foregroundStyle(DS.ColorToken.textTertiary)
+                Spacer(minLength: 0)
+                Text(item.createdAt, format: .dateTime.month().day().hour().minute())
+                    .font(DS.Typography.caption(scheme))
+                    .monospacedDigit()
+                    .foregroundStyle(DS.ColorToken.textTertiary)
+            }
+        }
+        .padding(DS.Space.lg)
+        .background(
+            RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous)
+                .fill(DS.ColorToken.surface)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous)
+                .strokeBorder(
+                    isSelecting && isSelected ? DS.ColorToken.accent : DS.ColorToken.hairline,
+                    lineWidth: isSelecting && isSelected ? 1.5 : 0.5
+                )
+        )
+    }
+
+    private func itemTextPreview(_ item: GeneratedSpeechItem) -> some View {
+        VStack(alignment: .leading, spacing: DS.Space.xs) {
+            HStack(spacing: DS.Space.xs) {
+                Text(item.title)
+                    .font(DS.Typography.title(scheme))
+                    .foregroundStyle(DS.ColorToken.textPrimary)
+                    .lineLimit(1)
+                if item.isFavorite {
+                    Image(systemName: "star.fill")
+                        .font(.system(size: 11))
+                        .foregroundStyle(DS.ColorToken.warning)
                 }
             }
+
+            Text(item.previewExcerpt)
+                .font(DS.Typography.body(scheme))
+                .foregroundStyle(DS.ColorToken.textSecondary)
+                .lineLimit(2)
+                .lineSpacing(4)
+                .multilineTextAlignment(.leading)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .contentShape(Rectangle())
+    }
+
+    // MARK: - Batch Action Bar (Safe Area + >= 48pt Touch Target)
+
+    private var batchActionBar: some View {
+        let count = selectedIDs.count
+        let disabled = count == 0 || appState.isPreparingBatchExport
+
+        return VStack(spacing: 0) {
+            DSHairlineDivider()
+            HStack(spacing: DS.Space.md) {
+                Menu {
+                    Button {
+                        appState.exportAudioFiles(selectedItems, formatOverride: .wav)
+                    } label: {
+                        Label("导出 WAV 无损（\(count) 条）", systemImage: "waveform")
+                    }
+
+                    Button {
+                        appState.exportAudioFiles(selectedItems, formatOverride: .m4a)
+                    } label: {
+                        Label("导出 M4A 轻量（\(count) 条）", systemImage: "arrow.down.doc")
+                    }
+                } label: {
+                    HStack(spacing: DS.Space.sm) {
+                        if appState.isPreparingBatchExport {
+                            ProgressView()
+                                .scaleEffect(0.85)
+                                .tint(DS.ColorToken.accent)
+                            Text("准备导出…")
+                        } else {
+                            Image(systemName: "square.and.arrow.up")
+                            Text(count > 0 ? "导出（\(count)）" : "导出")
+                                .monospacedDigit()
+                        }
+                    }
+                    .font(DS.Typography.body(scheme))
+                    .fontWeight(.semibold)
+                    .foregroundStyle(disabled ? DS.ColorToken.accent.opacity(0.45) : DS.ColorToken.accent)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 48)
+                    .background(
+                        RoundedRectangle(cornerRadius: DS.Radius.md, style: .continuous)
+                            .fill(DS.ColorToken.accent.opacity(disabled ? 0.06 : 0.12))
+                    )
+                }
+                .disabled(disabled)
+
+                Button(role: .destructive) {
+                    UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                    showBatchDeleteConfirm = true
+                } label: {
+                    HStack(spacing: DS.Space.sm) {
+                        Image(systemName: "trash")
+                        Text(count > 0 ? "删除（\(count)）" : "删除")
+                            .monospacedDigit()
+                    }
+                    .font(DS.Typography.body(scheme))
+                    .fontWeight(.semibold)
+                    .foregroundStyle(disabled ? DS.ColorToken.danger.opacity(0.45) : .white)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 48)
+                    .background(
+                        RoundedRectangle(cornerRadius: DS.Radius.md, style: .continuous)
+                            .fill(disabled ? DS.ColorToken.danger.opacity(0.14) : DS.ColorToken.danger)
+                    )
+                }
+                .buttonStyle(DSButtonStyle(isDisabled: disabled))
+                .disabled(disabled)
+            }
+            .padding(.horizontal, DS.Space.lg)
+            .padding(.top, DS.Space.md)
+            .padding(.bottom, DS.Space.md)
+            .background(DS.ColorToken.surface.opacity(0.97))
         }
     }
 
