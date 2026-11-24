@@ -7,9 +7,11 @@ struct SynthesizeView: View {
     @EnvironmentObject private var stylePresetStore: StylePresetStore
     @EnvironmentObject private var audioPlayer: AudioPlayerManager
     @StateObject private var viewModel = SynthesizeViewModel()
+    @StateObject private var textEditorController = LongTextEditorController()
 
     @Environment(\.colorScheme) private var scheme
-    @FocusState private var isTextEditorFocused: Bool
+    @State private var isTextEditorFocused = false
+    @FocusState private var isStyleFieldFocused: Bool
 
     @State private var showModelSheet = false
     @State private var showVoiceSheet = false
@@ -18,13 +20,9 @@ struct SynthesizeView: View {
     @State private var showStylePresetManagerSheet = false
     @State private var draftPlayerItem: GeneratedSpeechItem?
 
-    private let quickInlineTags: [(label: String, tag: String)] = [
-        ("短停顿", "<short pause>"),
-        ("长停顿", "<long pause>"),
-        ("轻笑", "<laugh>"),
-        ("叹气", "<sigh>"),
-        ("换气", "<breath>"),
-    ]
+    private var isAnyInputFocused: Bool {
+        isTextEditorFocused || isStyleFieldFocused
+    }
 
     var body: some View {
         NavigationStack {
@@ -53,29 +51,20 @@ struct SynthesizeView: View {
                     }
                     .padding(.horizontal, DS.Space.lg)
                     .padding(.top, DS.Space.md)
-                    .padding(.bottom, 120)
+                    .padding(.bottom, DS.Space.lg)
                 }
                 .scrollDismissesKeyboard(.interactively)
             }
             .navigationTitle("合成")
             .navigationBarTitleDisplayMode(.large)
-            .toolbar {
-                ToolbarItemGroup(placement: .keyboard) {
-                    Text("\(viewModel.trimmedCharacterCount) 字")
-                        .font(DS.Typography.caption(scheme))
-                        .monospacedDigit()
-                        .foregroundStyle(DS.ColorToken.textSecondary)
-                    Spacer()
-                    Button("完成") {
-                        isTextEditorFocused = false
-                    }
-                    .font(DS.Typography.body(scheme))
-                    .fontWeight(.semibold)
+            // 键盘弹起时隐藏底部“生成语音”按钮，彻底不遮挡编辑文本；收起键盘后平滑出现
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                if !isAnyInputFocused {
+                    bottomActionBar
+                        .transition(.move(edge: .bottom).combined(with: .opacity))
                 }
             }
-            .safeAreaInset(edge: .bottom, spacing: 0) {
-                bottomActionBar
-            }
+            .animation(DS.Motion.quick, value: isAnyInputFocused)
             .sheet(isPresented: $showModelSheet) {
                 ModelPickerSheet(selectedModel: $viewModel.selectedModel)
                     .preferredColorScheme(appState.appearanceMode.colorScheme)
@@ -111,6 +100,12 @@ struct SynthesizeView: View {
         }
     }
 
+    private func dismissAllKeyboards() {
+        isStyleFieldFocused = false
+        isTextEditorFocused = false
+        textEditorController.dismissKeyboard()
+    }
+
     // MARK: - Missing Key Prompt
 
     private var missingAPIKeyBanner: some View {
@@ -138,6 +133,7 @@ struct SynthesizeView: View {
                 Spacer(minLength: 0)
 
                 Button {
+                    dismissAllKeyboards()
                     appState.selectedTab = .settings
                 } label: {
                     Text("去添加")
@@ -161,9 +157,8 @@ struct SynthesizeView: View {
     private var parameterCard: some View {
         DSCard(padding: 0) {
             VStack(spacing: 0) {
-                // 1. 模型切换
                 Button {
-                    isTextEditorFocused = false
+                    dismissAllKeyboards()
                     showModelSheet = true
                 } label: {
                     HStack(spacing: DS.Space.md) {
@@ -195,10 +190,9 @@ struct SynthesizeView: View {
                 DSHairlineDivider()
                     .padding(.leading, DS.Space.lg)
 
-                // 2. 音色选择 + 独立官方试听按钮（内置离线音频，零 API 额度）
                 HStack(spacing: DS.Space.sm) {
                     Button {
-                        isTextEditorFocused = false
+                        dismissAllKeyboards()
                         showVoiceSheet = true
                     } label: {
                         HStack(spacing: DS.Space.md) {
@@ -247,9 +241,8 @@ struct SynthesizeView: View {
                 DSHairlineDivider()
                     .padding(.leading, DS.Space.lg)
 
-                // 3. 语言选择（自动识别 / 手动指定）
                 Button {
-                    isTextEditorFocused = false
+                    dismissAllKeyboards()
                     showLanguageSheet = true
                 } label: {
                     HStack(spacing: DS.Space.md) {
@@ -279,7 +272,7 @@ struct SynthesizeView: View {
         }
     }
 
-    // MARK: - Long Text Input Card (含正文内联标记插入条)
+    // MARK: - Long Text Input Card (原生 UITextView：中文 IME 稳定 + 光标插入 + 键盘顶部工具栏)
 
     private var textInputCard: some View {
         DSCard(padding: DS.Space.lg) {
@@ -290,6 +283,29 @@ struct SynthesizeView: View {
                         .foregroundStyle(DS.ColorToken.textPrimary)
 
                     Spacer(minLength: 0)
+
+                    // 硬件键盘或未弹出键盘时的轻量快捷插入入口
+                    if viewModel.selectedModel.isGemini38 {
+                        Menu {
+                            ForEach(InlineSpeechTag.gemini38Tags, id: \.tag) { item in
+                                Button {
+                                    textEditorController.insertTag(item.tag, fallbackText: $viewModel.inputText)
+                                } label: {
+                                    Text("\(item.label)  \(item.tag)")
+                                }
+                            }
+                        } label: {
+                            Text("插标记")
+                                .font(DS.Typography.caption(scheme))
+                                .foregroundStyle(DS.ColorToken.textPrimary)
+                                .padding(.horizontal, DS.Space.sm)
+                                .frame(minWidth: 44, minHeight: 36)
+                                .background(
+                                    RoundedRectangle(cornerRadius: DS.Radius.sm, style: .continuous)
+                                        .fill(DS.ColorToken.surfaceSecondary)
+                                )
+                        }
+                    }
 
                     Button {
                         if let clip = UIPasteboard.general.string, !clip.isEmpty {
@@ -314,6 +330,7 @@ struct SynthesizeView: View {
                     if !viewModel.inputText.isEmpty {
                         Button {
                             viewModel.inputText = ""
+                            textEditorController.lastSelectedRange = NSRange(location: 0, length: 0)
                         } label: {
                             Text("清空")
                                 .font(DS.Typography.caption(scheme))
@@ -329,54 +346,27 @@ struct SynthesizeView: View {
                     }
                 }
 
-                ZStack(alignment: .topLeading) {
-                    TextEditor(text: $viewModel.inputText)
-                        .focused($isTextEditorFocused)
-                        .font(.system(size: 15, weight: .regular))
-                        .lineSpacing(6)
-                        .foregroundStyle(DS.ColorToken.textPrimary)
-                        .scrollContentBackground(.hidden)
-                        .frame(minHeight: 168, maxHeight: 300)
-
-                    if viewModel.inputText.isEmpty {
-                        Text("输入或粘贴需要朗读的文字，支持数百至数千字长文本自动分句合成…")
-                            .font(.system(size: 15, weight: .regular))
-                            .lineSpacing(6)
-                            .foregroundStyle(DS.ColorToken.textTertiary)
-                            .padding(.top, 8)
-                            .padding(.leading, 5)
-                            .allowsHitTesting(false)
-                    }
-                }
-
-                // 将 Gemini 3.8 内联标记放在输入文本卡片内部，语义明确：插入到正文
-                if viewModel.selectedModel.isGemini38 {
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(spacing: DS.Space.sm) {
-                            Text("插入正文")
-                                .font(DS.Typography.caption(scheme))
-                                .foregroundStyle(DS.ColorToken.textTertiary)
-
-                            ForEach(quickInlineTags, id: \.tag) { item in
-                                Button {
-                                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                                    viewModel.insertInlineTag(item.tag)
-                                } label: {
-                                    Text("+ \(item.label)")
-                                        .font(DS.Typography.caption(scheme))
-                                        .foregroundStyle(DS.ColorToken.textPrimary)
-                                        .padding(.horizontal, DS.Space.md)
-                                        .frame(height: 32)
-                                        .background(
-                                            RoundedRectangle(cornerRadius: DS.Radius.sm, style: .continuous)
-                                                .fill(DS.ColorToken.surfaceSecondary)
-                                        )
-                                }
-                                .buttonStyle(DSButtonStyle())
-                            }
-                        }
-                    }
-                }
+                // 固定高度原生 UITextView 独立内部滚动，彻底杜绝外层 ScrollView 与中文 IME 冲突乱跳
+                LongTextEditor(
+                    text: $viewModel.inputText,
+                    isFocused: $isTextEditorFocused,
+                    placeholder: "输入或粘贴需要朗读的文字，支持数百至数千字长文本自动分句合成…",
+                    showInlineTags: viewModel.selectedModel.isGemini38,
+                    inlineTags: InlineSpeechTag.gemini38Tags,
+                    controller: textEditorController
+                )
+                .frame(height: 220)
+                .background(
+                    RoundedRectangle(cornerRadius: DS.Radius.sm, style: .continuous)
+                        .fill(DS.ColorToken.background.opacity(0.55))
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: DS.Radius.sm, style: .continuous)
+                        .strokeBorder(
+                            isTextEditorFocused ? DS.ColorToken.accent.opacity(0.65) : DS.ColorToken.hairline,
+                            lineWidth: isTextEditorFocused ? 1.0 : 0.5
+                        )
+                )
 
                 DSHairlineDivider()
 
@@ -443,6 +433,9 @@ struct SynthesizeView: View {
                     VStack(alignment: .leading, spacing: DS.Space.md) {
                         HStack(spacing: DS.Space.xs) {
                             TextField("输入语气描述，或点选下方样板", text: $viewModel.styleInstruction)
+                                .focused($isStyleFieldFocused)
+                                .submitLabel(.done)
+                                .onSubmit { isStyleFieldFocused = false }
                                 .font(DS.Typography.body(scheme))
                             if !viewModel.styleInstruction.isEmpty {
                                 Button {
@@ -468,13 +461,13 @@ struct SynthesizeView: View {
                                 .strokeBorder(DS.ColorToken.hairline, lineWidth: 0.5)
                         )
 
-                        // 可填入语气输入框的样板胶囊 + 快捷管理入口
                         HStack {
                             Text("常用样板")
                                 .font(DS.Typography.caption(scheme))
                                 .foregroundStyle(DS.ColorToken.textSecondary)
                             Spacer()
                             Button {
+                                dismissAllKeyboards()
                                 showStylePresetManagerSheet = true
                             } label: {
                                 Text("管理样板")
@@ -551,7 +544,7 @@ struct SynthesizeView: View {
         }
     }
 
-    // MARK: - Latest Synthesized Result Card (根据保存状态动态调整操作按钮)
+    // MARK: - Latest Synthesized Result Card
 
     private func latestResultCard(_ draft: SynthesizedDraft) -> some View {
         let activeID = draft.savedItem?.id ?? draft.id
@@ -580,7 +573,6 @@ struct SynthesizeView: View {
                         .foregroundStyle(DS.ColorToken.textSecondary)
                 }
 
-                // 快捷播放与进度控制
                 HStack(spacing: DS.Space.md) {
                     DSIconButton(
                         systemImage: isPlaying ? "pause.fill" : "play.fill",
@@ -620,10 +612,10 @@ struct SynthesizeView: View {
 
                 DSHairlineDivider()
 
-                // 依据是否已存入语音库动态展示最合理的操作按钮
                 HStack(spacing: DS.Space.sm) {
                     if let saved = draft.savedItem {
                         Button {
+                            dismissAllKeyboards()
                             draftPlayerItem = saved
                         } label: {
                             Label("原文播放", systemImage: "doc.text.magnifyingglass")
@@ -723,7 +715,7 @@ struct SynthesizeView: View {
                     loadingText: viewModel.progressStatusText.isEmpty ? "正在合成…" : viewModel.progressStatusText,
                     isDisabled: viewModel.trimmedCharacterCount == 0
                 ) {
-                    isTextEditorFocused = false
+                    dismissAllKeyboards()
                     viewModel.generate(using: appState)
                 }
             }

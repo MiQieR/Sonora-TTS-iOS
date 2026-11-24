@@ -24,6 +24,7 @@
 		3F1AA8FE6D571DE6CE29E9BC /* VoiceSampleService.swift in Sources */ = {isa = PBXBuildFile; fileRef = C6530A7199A4B498CBB8AD97 /* VoiceSampleService.swift */; };
 		3A63BE8DC652002F315F5F4E /* AppState.swift in Sources */ = {isa = PBXBuildFile; fileRef = EB44D47398C30E5F70FA764B /* AppState.swift */; };
 		D2DE22BB8C0F8A30B4B30786 /* SynthesizeViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6D658267F50B1FD47E682FD2 /* SynthesizeViewModel.swift */; };
+		0E00564D07B7F8A757B05B48 /* LongTextEditor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 82B7368E2CD3883149010A54 /* LongTextEditor.swift */; };
 		C4810955F50C69D8ABF6CEDA /* ShareSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0E4693B18038A5143F09EAE3 /* ShareSheet.swift */; };
 		374936A8ADC0D65A99C7709E /* AudioPlayerDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 79A8617D0E2B3299F0596A0E /* AudioPlayerDetailView.swift */; };
 		109257688A1B1E7D084C7B1A /* LibraryView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 14A6F68C6F36400BDD82B433 /* LibraryView.swift */; };
@@ -69,6 +70,7 @@
 		C6530A7199A4B498CBB8AD97 /* VoiceSampleService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "VoiceSampleService.swift"; path = "GeminiTTS/Services/VoiceSampleService.swift"; sourceTree = SOURCE_ROOT; };
 		EB44D47398C30E5F70FA764B /* AppState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "AppState.swift"; path = "GeminiTTS/ViewModels/AppState.swift"; sourceTree = SOURCE_ROOT; };
 		6D658267F50B1FD47E682FD2 /* SynthesizeViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "SynthesizeViewModel.swift"; path = "GeminiTTS/ViewModels/SynthesizeViewModel.swift"; sourceTree = SOURCE_ROOT; };
+		82B7368E2CD3883149010A54 /* LongTextEditor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "LongTextEditor.swift"; path = "GeminiTTS/Views/Components/LongTextEditor.swift"; sourceTree = SOURCE_ROOT; };
 		0E4693B18038A5143F09EAE3 /* ShareSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "ShareSheet.swift"; path = "GeminiTTS/Views/Components/ShareSheet.swift"; sourceTree = SOURCE_ROOT; };
 		79A8617D0E2B3299F0596A0E /* AudioPlayerDetailView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "AudioPlayerDetailView.swift"; path = "GeminiTTS/Views/Library/AudioPlayerDetailView.swift"; sourceTree = SOURCE_ROOT; };
 		14A6F68C6F36400BDD82B433 /* LibraryView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "LibraryView.swift"; path = "GeminiTTS/Views/Library/LibraryView.swift"; sourceTree = SOURCE_ROOT; };
@@ -200,6 +202,7 @@
 		25A25852B5ED5E0D4C38F40F /* Components */ = {
 			isa = PBXGroup;
 			children = (
+				82B7368E2CD3883149010A54 /* LongTextEditor.swift */,
 				0E4693B18038A5143F09EAE3 /* ShareSheet.swift */,
 			);
 			name = "Components";
@@ -342,6 +345,7 @@
 				3F1AA8FE6D571DE6CE29E9BC /* VoiceSampleService.swift in Sources */,
 				3A63BE8DC652002F315F5F4E /* AppState.swift in Sources */,
 				D2DE22BB8C0F8A30B4B30786 /* SynthesizeViewModel.swift in Sources */,
+				0E00564D07B7F8A757B05B48 /* LongTextEditor.swift in Sources */,
 				C4810955F50C69D8ABF6CEDA /* ShareSheet.swift in Sources */,
 				374936A8ADC0D65A99C7709E /* AudioPlayerDetailView.swift in Sources */,
 				109257688A1B1E7D084C7B1A /* LibraryView.swift in Sources */,
