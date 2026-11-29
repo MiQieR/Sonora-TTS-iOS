@@ -9,6 +9,7 @@ struct StylePresetManagerView: View {
     @State private var showAddSheet = false
     @State private var editingPreset: StylePreset?
     @State private var showResetConfirm = false
+    @State private var deletePreset: StylePreset?
 
     var body: some View {
         ZStack {
@@ -88,6 +89,14 @@ struct StylePresetManagerView: View {
         .sheet(item: $editingPreset) { preset in
             AddOrEditStylePresetSheet(existing: preset)
         }
+        .alert("删除语气样板？", isPresented: Binding(
+            get: { deletePreset != nil }, set: { if !$0 { deletePreset = nil } }
+        ), presenting: deletePreset) { preset in
+            Button("取消", role: .cancel) {}
+            Button("删除", role: .destructive) { stylePresetStore.delete(id: preset.id) }
+        } message: { preset in
+            Text("“\(preset.name)”将从快捷样板中移除。")
+        }
         .confirmationDialog("恢复默认语气样板？", isPresented: $showResetConfirm, titleVisibility: .visible) {
             Button("恢复默认", role: .destructive) {
                 withAnimation(DS.Motion.spring) {
@@ -127,7 +136,7 @@ struct StylePresetManagerView: View {
                             .font(DS.Typography.caption(scheme))
                             .foregroundStyle(DS.ColorToken.textPrimary)
                             .padding(.horizontal, DS.Space.md)
-                            .frame(height: 32)
+                            .frame(minHeight: 44)
                             .background(
                                 RoundedRectangle(cornerRadius: DS.Radius.sm, style: .continuous)
                                     .fill(DS.ColorToken.surfaceSecondary)
@@ -143,7 +152,7 @@ struct StylePresetManagerView: View {
                         .font(DS.Typography.caption(scheme))
                         .foregroundStyle(DS.ColorToken.textPrimary)
                         .padding(.horizontal, DS.Space.md)
-                        .frame(height: 32)
+                        .frame(minHeight: 44)
                         .background(
                             RoundedRectangle(cornerRadius: DS.Radius.sm, style: .continuous)
                                 .fill(DS.ColorToken.surfaceSecondary)
@@ -152,16 +161,13 @@ struct StylePresetManagerView: View {
                 .buttonStyle(DSButtonStyle())
 
                 Button(role: .destructive) {
-                    withAnimation(DS.Motion.spring) {
-                        stylePresetStore.delete(id: preset.id)
-                    }
-                    appState.showToast("已删除样板", style: .info)
+                    deletePreset = preset
                 } label: {
                     Text("删除")
                         .font(DS.Typography.caption(scheme))
                         .foregroundStyle(DS.ColorToken.danger)
                         .padding(.horizontal, DS.Space.md)
-                        .frame(height: 32)
+                        .frame(minHeight: 44)
                         .background(
                             RoundedRectangle(cornerRadius: DS.Radius.sm, style: .continuous)
                                 .fill(DS.ColorToken.danger.opacity(0.10))
@@ -271,7 +277,7 @@ private struct AddOrEditStylePresetSheet: View {
                 }
             }
         }
-        .presentationDetents([.fraction(0.55)])
+        .presentationDetents([.medium, .large])
         .presentationDragIndicator(.visible)
         .interactiveDismissDisabled(hasUnsavedChanges)
         .preferredColorScheme(appState.appearanceMode.colorScheme)

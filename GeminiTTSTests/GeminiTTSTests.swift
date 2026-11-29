@@ -1,4 +1,6 @@
 import XCTest
+import SwiftUI
+import Combine
 @testable import GeminiTTS
 
 final class GeminiTTSTests: XCTestCase {
@@ -294,6 +296,7 @@ final class GeminiTTSTests: XCTestCase {
             entries: [(src1, "测试标题"), (src2, "测试标题")],
             format: .wav
         )
+        defer { ExportPayload(fileURLs: urls).removeCopies() }
         XCTAssertEqual(urls.count, 2)
         XCTAssertNotEqual(urls[0].lastPathComponent, urls[1].lastPathComponent)
         XCTAssertEqual(urls[0].lastPathComponent, "测试标题.wav")
@@ -301,6 +304,242 @@ final class GeminiTTSTests: XCTestCase {
         for u in urls {
             XCTAssertTrue(FileManager.default.fileExists(atPath: u.path))
         }
+    }
+
+    func testExportSuffixCollisionsDoNotOverwriteOtherRecordings() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let base = String(repeating: "读", count: 40)
+        let titles = ["Read", "Read_2", "read", base, base]
+        let entries = try titles.enumerated().map { index, title in
+            let source = directory.appendingPathComponent("\(index).wav")
+            try Data([UInt8(index)]).write(to: source)
+            return (source, title)
+        }
+        let urls = try await AudioCodec.prepareBatchExportCopies(entries: entries, format: .wav)
+        defer { ExportPayload(fileURLs: urls).removeCopies() }
+        XCTAssertEqual(Set(urls.map { $0.lastPathComponent.lowercased() }).count, entries.count)
+        for (index, url) in urls.enumerated() {
+            XCTAssertEqual(try Data(contentsOf: url), Data([UInt8(index)]))
+        }
+    }
+
+    func testServerAddressValidationAndProxyPath() {
+        XCTAssertEqual(GeminiTTSClient.validatedBaseURL(" https://example.org:8443/proxy///\n"), "https://example.org:8443/proxy")
+        XCTAssertEqual(GeminiTTSClient.validatedBaseURL(GeminiTTSClient.defaultBaseURL), GeminiTTSClient.defaultBaseURL)
+        for invalid in ["", "example.org", "/relative", "https://", "http://example.org", "https://user:pass@example.org", "https://example.org?key=value", "https://example.org/#fragment"] {
+            XCTAssertNil(GeminiTTSClient.validatedBaseURL(invalid), invalid)
+        }
+    }
+
+    func testOnlySameHTTPSOriginCanReceiveRedirectedRequests() {
+        let original = URL(string: "https://example.org/tts")
+        XCTAssertTrue(EndpointRedirectPolicy.allows(from: original, to: URL(string: "https://EXAMPLE.org:443/new-path")))
+        for target in ["http://example.org", "https://other.example.org", "https://example.org:8080", "https://user@example.org"] {
+            XCTAssertFalse(EndpointRedirectPolicy.allows(from: original, to: URL(string: target)))
+        }
+    }
+
+    @MainActor
+    func testGeneratedDraftSurvivesLibraryDeletionAndCanBeSavedAgain() async throws {
+        let suite = UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        let store = APIKeyStore(defaults: defaults)
+        let key = try store.addKey(label: "测试", rawKey: UUID().uuidString)
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(suite)
+        let library = SpeechLibraryStore(baseDirectory: directory)
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [MockFailoverURLProtocol.self]
+        let session = URLSession(configuration: config)
+        defer {
+            session.invalidateAndCancel()
+            MockFailoverURLProtocol.handler = nil
+            try? store.delete(id: key.id)
+            defaults.removePersistentDomain(forName: suite)
+            try? FileManager.default.removeItem(at: directory)
+        }
+        let wav = AudioCodec.encodeWAV(pcmData: Data(repeating: 0, count: 24_000))
+        let responseBody = try JSONSerialization.data(withJSONObject: [
+            "steps": [["content": [["type": "audio", "mime_type": "audio/wav", "data": wav.base64EncodedString()]]]],
+            "candidates": [["content": ["parts": [["inlineData": ["mimeType": "audio/wav", "data": wav.base64EncodedString()]]]]]]
+        ])
+        MockFailoverURLProtocol.handler = { request in
+            (HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!, responseBody)
+        }
+        let state = AppState(defaults: defaults, libraryStore: library, ttsClient: GeminiTTSClient(session: session))
+        let model = SynthesizeViewModel()
+        let generated = expectation(description: "Generated a playable draft")
+        let subscription = model.$latestDraft.compactMap { $0 }.first().sink { _ in generated.fulfill() }
+        defer { subscription.cancel() }
+        model.inputText = "第一段合成文本。"
+        model.generate(using: state)
+        await fulfillment(of: [generated], timeout: 5)
+        let draft = try XCTUnwrap(model.latestDraft)
+        defer { try? FileManager.default.removeItem(at: draft.tempFileURL) }
+        XCTAssertEqual(library.items.map(\.id), [draft.id])
+        library.delete(id: draft.id)
+        XCTAssertEqual(try Data(contentsOf: draft.tempFileURL), draft.wavData)
+        model.saveLatestDraftToLibrary(using: state)
+        XCTAssertEqual(SpeechLibraryStore(baseDirectory: directory).items.map(\.id), [draft.id])
+        XCTAssertEqual(try Data(contentsOf: library.audioURL(for: XCTUnwrap(library.items.first))), draft.wavData)
+    }
+
+    @MainActor
+    func testBatchKeyImportSkipsDuplicatesAndRollsBackOnInvalidLine() throws {
+        let suite = UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        let store = APIKeyStore(defaults: defaults)
+        defer {
+            for item in store.keys { try? store.delete(id: item.id) }
+            defaults.removePersistentDomain(forName: suite)
+        }
+        let first = UUID().uuidString
+        let second = UUID().uuidString
+        let existing = try store.addKey(label: "主力", rawKey: first)
+        let result = try store.addBatchKeys(from: "\(first)\n备用：\(second)\n\(second)")
+        XCTAssertEqual(result.added, 1)
+        XCTAssertEqual(result.duplicates, 2)
+        XCTAssertEqual(store.keys.map(\.label), ["主力", "备用"])
+        XCTAssertThrowsError(try store.updateKey(id: existing.id, label: "不要覆盖", newRawKey: second))
+        XCTAssertEqual(store.secret(for: existing.id), first)
+        XCTAssertThrowsError(try store.addBatchKeys(from: "\(UUID().uuidString)\n缺少密钥: "))
+        XCTAssertEqual(APIKeyStore(defaults: defaults).keys.map(\.label), ["主力", "备用"])
+    }
+
+    func testCancelledSynthesisDoesNotMarkKeyAsFailedOrTryBackup() async throws {
+        let started = expectation(description: "First request started")
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [PendingRequestProtocol.self]
+        let session = URLSession(configuration: config)
+        defer { session.invalidateAndCancel(); PendingRequestProtocol.started = nil }
+        PendingRequestProtocol.started = { started.fulfill() }
+        let client = GeminiTTSClient(session: session)
+        let first = APIKeyItem(label: "主力", rawKey: "TestOne")
+        let second = APIKeyItem(label: "备用", rawKey: "TestTwo")
+        let statuses = LockedStatusRecorder()
+        let task = Task {
+            try await client.synthesize(
+                request: TTSRequestPayload(text: "测试", model: .flash38, voice: .defaultVoice, language: .auto, styleInstruction: ""),
+                keys: [(first, "TestOne"), (second, "TestTwo")], baseURLString: GeminiTTSClient.defaultBaseURL,
+                onProgress: { _ in }, onKeyAttempt: { id, status, _ in statuses.record(id: id, status: status) }
+            )
+        }
+        await fulfillment(of: [started], timeout: 3)
+        task.cancel()
+        do {
+            _ = try await task.value
+            XCTFail("Cancelled synthesis must not produce output")
+        } catch GeminiTTSError.cancelled {}
+        XCTAssertNil(statuses.status(for: first.id))
+        XCTAssertNil(statuses.status(for: second.id))
+    }
+
+    func testM4AExportWithLongDuplicateTitles() async throws {
+        let source = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID()).wav")
+        try AudioCodec.encodeWAV(pcmData: Data(repeating: 0, count: 24_000)).write(to: source)
+        defer { try? FileManager.default.removeItem(at: source) }
+        let title = String(repeating: "旁", count: 40)
+        let urls = try await AudioCodec.prepareBatchExportCopies(entries: [(source, title), (source, title)], format: .m4a)
+        let payload = ExportPayload(fileURLs: urls)
+        defer { payload.removeCopies() }
+        XCTAssertEqual(urls.map(\.lastPathComponent), ["\(title).m4a", "\(title)_2.m4a"])
+        for url in urls { XCTAssertGreaterThan(try Data(contentsOf: url).count, 100) }
+        payload.removeCopies()
+        XCTAssertFalse(FileManager.default.fileExists(atPath: urls[0].path))
+    }
+
+    @MainActor
+    func testPasteReplacesSelectionWithoutErasingRestOfManuscript() {
+        var text = "开头🌟结尾"
+        let controller = LongTextEditorController()
+        controller.lastSelectedRange = NSRange(location: 2, length: 2)
+        let binding = Binding(get: { text }, set: { text = $0 })
+        controller.insertText("一段文字", fallbackText: binding)
+        XCTAssertEqual(text, "开头一段文字结尾")
+        controller.insertText("。", fallbackText: binding)
+        XCTAssertEqual(text, "开头一段文字。结尾")
+        XCTAssertEqual(controller.lastSelectedRange, NSRange(location: 7, length: 0))
+    }
+
+    @MainActor
+    func testPresetDoesNotRemovePartOfCustomInstruction() {
+        let preset = StylePreset(name: "放松", instruction: "自然，轻松")
+        let model = SynthesizeViewModel()
+        model.styleInstruction = "不自然，轻松些"
+        XCTAssertFalse(model.isStylePresetActive(preset))
+        model.toggleStylePreset(preset)
+        XCTAssertTrue(model.isStylePresetActive(preset))
+        model.toggleStylePreset(preset)
+        XCTAssertEqual(model.styleInstruction, "不自然，轻松些")
+    }
+
+    @MainActor
+    func testPlaybackRatePersistsAndRenamedItemKeepsPosition() throws {
+        let suite = UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let manager = AudioPlayerManager(defaults: defaults)
+        defer { manager.stop() }
+        manager.playbackRate = 1.5
+        XCTAssertEqual(AudioPlayerManager(defaults: defaults).playbackRate, 1.5)
+        let url = try XCTUnwrap(VoiceSampleService.bundledSampleURL(for: .defaultVoice))
+        var item = GeneratedSpeechItem(
+            id: UUID(), title: "原始标题", originalText: "示例", modelID: "", modelName: "",
+            voiceName: "Kore", languageName: "中文", styleInstruction: nil, audioFileName: url.lastPathComponent,
+            durationSeconds: 5, fileSizeBytes: 0, createdAt: Date(), isFavorite: false, usedKeyLabel: "", chunkCount: 1
+        )
+        try manager.play(url: url, source: .transientDraft(id: item.id, title: item.title, voiceName: item.voiceName), startingAt: 1.5)
+        manager.didSaveDraft(item, url: url)
+        XCTAssertEqual(manager.activeSource, .speechItem(item))
+        item.title = "新标题"
+        item.isFavorite = true
+        try manager.play(url: url, source: .speechItem(item))
+        XCTAssertFalse(manager.isPlaying)
+        XCTAssertGreaterThan(manager.currentTime, 1)
+    }
+
+    @MainActor
+    func testCompactComposerAndSettingsLayout() async throws {
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let previous = scene.keyWindow
+        let window = UIWindow(windowScene: scene)
+        defer { window.isHidden = true; previous?.makeKeyAndVisible() }
+        let state = AppState()
+        let root = RootTabView().environmentObject(state)
+            .environmentObject(state.apiKeyStore).environmentObject(state.libraryStore)
+            .environmentObject(state.stylePresetStore).environmentObject(state.audioPlayer)
+        let host = UIHostingController(rootView: root)
+        window.rootViewController = host
+        window.makeKeyAndVisible()
+        func capture(_ name: String) {
+            window.layoutIfNeeded()
+            let renderer = UIGraphicsImageRenderer(bounds: window.bounds)
+            let image = renderer.image { _ in window.drawHierarchy(in: window.bounds, afterScreenUpdates: true) }
+            let attachment = XCTAttachment(image: image)
+            attachment.name = name
+            attachment.lifetime = .keepAlways
+            add(attachment)
+        }
+        func textEditor(in view: UIView) -> UITextView? {
+            if let editor = view as? UITextView, editor.accessibilityLabel == "朗读文本" { return editor }
+            return view.subviews.lazy.compactMap { textEditor(in: $0) }.first
+        }
+        try await Task.sleep(for: .milliseconds(350))
+        let editor = try XCTUnwrap(textEditor(in: host.view))
+        let frame = editor.convert(editor.bounds, to: window)
+        XCTAssertTrue(window.bounds.inset(by: window.safeAreaInsets).contains(frame))
+        XCTAssertGreaterThan(frame.width, 200)
+        capture("合成首页")
+        host.traitOverrides.preferredContentSizeCategory = .accessibilityLarge
+        try await Task.sleep(for: .milliseconds(250))
+        XCTAssertGreaterThanOrEqual(editor.bounds.height, 200)
+        capture("合成首页-大字号")
+        state.selectedTab = .settings
+        host.traitOverrides.preferredContentSizeCategory = .large
+        window.overrideUserInterfaceStyle = .dark
+        try await Task.sleep(for: .milliseconds(350))
+        if state.apiKeyStore.keys.isEmpty { capture("设置-深色") }
     }
 
     @MainActor
@@ -318,6 +557,14 @@ final class GeminiTTSTests: XCTestCase {
         state.isLibrarySelecting = true
         XCTAssertFalse(state.shouldShowMiniPlayer)
     }
+}
+
+private final class PendingRequestProtocol: URLProtocol {
+    static var started: (() -> Void)?
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+    override func startLoading() { Self.started?() }
+    override func stopLoading() {}
 }
 
 private final class LockedStatusRecorder: @unchecked Sendable {

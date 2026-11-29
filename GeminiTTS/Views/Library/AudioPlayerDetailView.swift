@@ -10,16 +10,16 @@ struct AudioPlayerDetailView: View {
     @EnvironmentObject private var audioPlayer: AudioPlayerManager
     @Environment(\.colorScheme) private var scheme
 
-    @State private var readerFontSize: CGFloat = 16
+    @AppStorage("gemini_tts_reader_font_size") private var readerFontSize = 16.0
+    @ScaledMetric(relativeTo: .body) private var scaledReaderSize: CGFloat = 16
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var isScrubbing: Bool = false
     @State private var scrubTime: TimeInterval = 0
-    @State private var showSpeedPopover: Bool = false
     /// 用户主动手动滑屏浏览原文时暂时让出控制权，不与用户抢滚动
     @State private var isUserBrowsing: Bool = false
     /// 一次性预计算的原文加权时间轴，避免每 100ms 重复切词
     @State private var timeline: TranscriptTimeline
 
-    private let speedOptions: [Float] = [0.75, 1.0, 1.25, 1.5, 2.0]
     private let scrollAnchor = UnitPoint(x: 0.5, y: 0.36)
 
     init(item: GeneratedSpeechItem) {
@@ -149,6 +149,7 @@ struct AudioPlayerDetailView: View {
                     Image(systemName: liveItem.isFavorite ? "star.fill" : "star")
                         .foregroundStyle(liveItem.isFavorite ? DS.ColorToken.warning : DS.ColorToken.textPrimary)
                 }
+                .accessibilityLabel(liveItem.isFavorite ? "取消收藏" : "收藏")
 
                 Menu {
                     Button {
@@ -180,12 +181,13 @@ struct AudioPlayerDetailView: View {
                 } label: {
                     Image(systemName: "square.and.arrow.up")
                 }
+                .accessibilityLabel("分享与复制")
             }
         }
     }
 
     private func scrollToSegment(_ index: Int, proxy: ScrollViewProxy, animated: Bool) {
-        if animated {
+        if animated && !reduceMotion {
             withAnimation(.easeInOut(duration: 0.32)) {
                 proxy.scrollTo(index, anchor: scrollAnchor)
             }
@@ -259,13 +261,15 @@ struct AudioPlayerDetailView: View {
                             Text("A-")
                                 .font(DS.Typography.caption(scheme))
                                 .foregroundStyle(DS.ColorToken.textPrimary)
-                                .frame(width: 36, height: 32)
+                                .frame(width: 44, height: 44)
                                 .background(
                                     RoundedRectangle(cornerRadius: DS.Radius.sm, style: .continuous)
                                         .fill(DS.ColorToken.surfaceSecondary)
                                 )
                         }
                         .buttonStyle(DSButtonStyle())
+                        .disabled(readerFontSize <= 14)
+                        .accessibilityLabel("缩小原文字号")
 
                         Button {
                             readerFontSize = min(24, readerFontSize + 2)
@@ -273,13 +277,15 @@ struct AudioPlayerDetailView: View {
                             Text("A+")
                                 .font(DS.Typography.caption(scheme))
                                 .foregroundStyle(DS.ColorToken.textPrimary)
-                                .frame(width: 36, height: 32)
+                                .frame(width: 44, height: 44)
                                 .background(
                                     RoundedRectangle(cornerRadius: DS.Radius.sm, style: .continuous)
                                         .fill(DS.ColorToken.surfaceSecondary)
                                 )
                         }
                         .buttonStyle(DSButtonStyle())
+                        .disabled(readerFontSize >= 24)
+                        .accessibilityLabel("放大原文字号")
 
                         Button {
                             UIPasteboard.general.string = liveItem.originalText
@@ -288,13 +294,14 @@ struct AudioPlayerDetailView: View {
                             Image(systemName: "doc.on.doc")
                                 .font(.system(size: 13))
                                 .foregroundStyle(DS.ColorToken.textPrimary)
-                                .frame(width: 36, height: 32)
+                                .frame(width: 44, height: 44)
                                 .background(
                                     RoundedRectangle(cornerRadius: DS.Radius.sm, style: .continuous)
                                         .fill(DS.ColorToken.surfaceSecondary)
                                 )
                         }
                         .buttonStyle(DSButtonStyle())
+                        .accessibilityLabel("复制原文")
                     }
                 }
 
@@ -304,7 +311,7 @@ struct AudioPlayerDetailView: View {
                 TranscriptSegmentsList(
                     segments: timeline.segments,
                     activeIndex: activeParagraphIndex,
-                    fontSize: readerFontSize,
+                    fontSize: scaledReaderSize * readerFontSize / 16,
                     onTapSegment: { idx in
                         jumpToSegment(idx, proxy: proxy)
                     },
@@ -345,6 +352,7 @@ struct AudioPlayerDetailView: View {
                 )
                 .tint(DS.ColorToken.accent)
                 .environment(\.layoutDirection, .leftToRight)
+                .accessibilityLabel("播放进度")
 
                 HStack {
                     Text(GeneratedSpeechItem.formatTime(displayedTime))
@@ -357,29 +365,27 @@ struct AudioPlayerDetailView: View {
             }
             .padding(.horizontal, DS.Space.lg)
 
-            HStack(spacing: DS.Space.xl) {
-                Button {
-                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                    showSpeedPopover.toggle()
+            HStack(spacing: DS.Space.md) {
+                Menu {
+                    Picker("朗读倍速", selection: $audioPlayer.playbackRate) {
+                        ForEach(AudioPlayerManager.playbackRates, id: \.self) { rate in
+                            Text("\(rate.formatted())×").tag(rate)
+                        }
+                    }
                 } label: {
-                    Text(formatSpeedLabel(audioPlayer.playbackRate))
+                    Text("\(audioPlayer.playbackRate.formatted())×")
                         .font(DS.Typography.caption(scheme))
                         .monospacedDigit()
                         .fontWeight(.semibold)
                         .foregroundStyle(DS.ColorToken.textPrimary)
-                        .frame(width: DS.Touch.minTarget, height: DS.Touch.minTarget)
+                        .frame(minWidth: DS.Touch.minTarget, minHeight: DS.Touch.minTarget)
                         .background(
                             RoundedRectangle(cornerRadius: DS.Radius.sm, style: .continuous)
                                 .fill(DS.ColorToken.surfaceSecondary)
                         )
                 }
-                .buttonStyle(DSButtonStyle())
                 .accessibilityLabel("切换播放倍速")
-                .popover(isPresented: $showSpeedPopover, attachmentAnchor: .rect(.bounds), arrowEdge: .bottom) {
-                    speedPickerPopover
-                        .presentationCompactAdaptation(.popover)
-                        .preferredColorScheme(appState.appearanceMode.colorScheme)
-                }
+                .accessibilityValue("\(audioPlayer.playbackRate.formatted()) 倍")
 
                 DSIconButton(
                     systemImage: "gobackward.10",
@@ -391,6 +397,7 @@ struct AudioPlayerDetailView: View {
                         audioPlayer.skip(by: -10)
                     }
                 }
+                .disabled(!isCurrent)
 
                 Button {
                     UIImpactFeedbackGenerator(style: .medium).impactOccurred()
@@ -418,6 +425,7 @@ struct AudioPlayerDetailView: View {
                         audioPlayer.skip(by: 10)
                     }
                 }
+                .disabled(!isCurrent)
 
                 DSIconButton(
                     systemImage: "square.and.arrow.down",
@@ -430,47 +438,13 @@ struct AudioPlayerDetailView: View {
                         title: liveItem.title
                     )
                 }
+                .disabled(appState.isPreparingExport)
             }
             .padding(.bottom, DS.Space.md)
         }
         .background(DS.ColorToken.surface)
     }
 
-    private func formatSpeedLabel(_ rate: Float) -> String {
-        let scaled = Int((rate * 100).rounded())
-        if scaled % 10 == 0 {
-            return String(format: "%.1fx", rate)
-        }
-        return String(format: "%.2fx", rate)
-    }
-
-    /// 紧凑居中对齐的倍速选择 Popover（固定宽度 104pt、所有选项严格居中、当前倍速以高亮胶囊标识）
-    private var speedPickerPopover: some View {
-        VStack(spacing: DS.Space.xs) {
-            ForEach(speedOptions, id: \.self) { rate in
-                let isSelected = abs(audioPlayer.playbackRate - rate) < 0.01
-                Button {
-                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                    audioPlayer.playbackRate = rate
-                    showSpeedPopover = false
-                } label: {
-                    Text(formatSpeedLabel(rate))
-                        .font(.system(size: 14, weight: isSelected ? .semibold : .regular))
-                        .monospacedDigit()
-                        .foregroundStyle(isSelected ? DS.ColorToken.accent : DS.ColorToken.textPrimary)
-                        .frame(width: 88, height: 38)
-                        .background(
-                            RoundedRectangle(cornerRadius: DS.Radius.sm, style: .continuous)
-                                .fill(isSelected ? DS.ColorToken.accent.opacity(0.12) : Color.clear)
-                        )
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(DSButtonStyle())
-            }
-        }
-        .padding(DS.Space.sm)
-        .background(DS.ColorToken.surface)
-    }
 }
 
 // MARK: - 零重排、纯 GPU 合成动效的原文段落列表
@@ -524,48 +498,44 @@ private struct TranscriptSegmentRow: View, Equatable {
     }
 
     var body: some View {
-        Text(text)
-            .font(.system(size: fontSize, weight: .regular))
-            .lineSpacing(fontSize * 0.55)
-            .foregroundStyle(DS.ColorToken.textPrimary)
-            .opacity(isDimmed ? 0.48 : 1.0)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.leading, 14)
-            .padding(.trailing, 12)
-            .padding(.vertical, 10)
-            .background(
-                ZStack(alignment: .leading) {
-                    RoundedRectangle(cornerRadius: DS.Radius.sm, style: .continuous)
-                        .fill(DS.ColorToken.accent.opacity(0.11))
-                        .opacity(isHighlighted ? 1.0 : 0.0)
-
-                    Capsule(style: .continuous)
-                        .fill(DS.ColorToken.accent)
-                        .frame(width: 3)
-                        .padding(.vertical, 8)
-                        .padding(.leading, 4)
-                        .opacity(isHighlighted ? 1.0 : 0.0)
-                        .scaleEffect(y: isHighlighted ? 1.0 : 0.35, anchor: .center)
+        Button(action: onTap) {
+            Text(text)
+                .font(.system(size: fontSize, weight: .regular))
+                .multilineTextAlignment(.leading)
+                .lineSpacing(fontSize * 0.55)
+                .foregroundStyle(isDimmed ? DS.ColorToken.textSecondary : DS.ColorToken.textPrimary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.leading, 14)
+                .padding(.trailing, 12)
+                .padding(.vertical, 10)
+                .background(alignment: .leading) {
+                    if isHighlighted {
+                        RoundedRectangle(cornerRadius: DS.Radius.sm, style: .continuous)
+                            .fill(DS.ColorToken.accent.opacity(0.11))
+                        Capsule()
+                            .fill(DS.ColorToken.accent)
+                            .frame(width: 3)
+                            .padding(.vertical, 8)
+                            .padding(.leading, 4)
+                    }
                 }
-            )
-            .contentShape(Rectangle())
-            .onTapGesture {
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityHint("从此段播放")
+        .contextMenu {
+            Button {
                 onTap()
+            } label: {
+                Label("从此处播放", systemImage: "play.fill")
             }
-            .contextMenu {
-                Button {
-                    onTap()
-                } label: {
-                    Label("从此处播放", systemImage: "play.fill")
-                }
 
-                Button {
-                    onCopy()
-                } label: {
-                    Label("复制此段", systemImage: "doc.on.doc")
-                }
+            Button {
+                onCopy()
+            } label: {
+                Label("复制此段", systemImage: "doc.on.doc")
             }
-            .animation(.easeOut(duration: 0.24), value: isHighlighted)
-            .animation(.easeOut(duration: 0.24), value: isDimmed)
+        }
+        .animation(.easeOut(duration: 0.24), value: isHighlighted)
     }
 }

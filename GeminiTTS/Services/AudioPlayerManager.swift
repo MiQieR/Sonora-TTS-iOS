@@ -1,23 +1,41 @@
 import AVFoundation
 import Foundation
 import MediaPlayer
+import Observation
+
+@Observable
+private final class PlaybackPosition {
+    var time: TimeInterval = 0
+}
 
 enum ActivePlaybackSource: Equatable {
     case none
     case voiceSample(voiceName: String)
     case speechItem(GeneratedSpeechItem)
     case transientDraft(id: UUID, title: String, voiceName: String)
+
+    func matches(_ other: Self) -> Bool {
+        if case .speechItem(let current) = self, case .speechItem(let requested) = other {
+            return current.id == requested.id
+        }
+        return self == other
+    }
 }
 
 @MainActor
 final class AudioPlayerManager: NSObject, ObservableObject {
     @Published private(set) var activeSource: ActivePlaybackSource = .none
     @Published private(set) var isPlaying: Bool = false
-    @Published private(set) var currentTime: TimeInterval = 0
+    private let position = PlaybackPosition()
+    var currentTime: TimeInterval { position.time }
     @Published private(set) var duration: TimeInterval = 0
-    @Published var playbackRate: Float = 1.0 {
+    static let playbackRates: [Float] = [0.75, 1, 1.25, 1.5, 2]
+    private let defaults: UserDefaults
+    private static let rateKey = "gemini_tts_playback_rate"
+    @Published var playbackRate: Float {
         didSet {
-            if let player, isPlaying {
+            defaults.set(playbackRate, forKey: Self.rateKey)
+            if let player, activeSource.supportsSpeedControl {
                 player.rate = playbackRate
             }
             updateNowPlayingInfo()
@@ -28,7 +46,10 @@ final class AudioPlayerManager: NSObject, ObservableObject {
     private var progressTimer: Timer?
     private var activeURL: URL?
 
-    override init() {
+    init(defaults: UserDefaults = .standard) {
+        self.defaults = defaults
+        let saved = defaults.float(forKey: Self.rateKey)
+        self.playbackRate = Self.playbackRates.contains(saved) ? saved : 1
         super.init()
         configureRemoteCommands()
     }
@@ -69,7 +90,8 @@ final class AudioPlayerManager: NSObject, ObservableObject {
 
     func play(url: URL, source: ActivePlaybackSource) throws {
         // 如果点击的是正在播放的同一音源，切换暂停/继续
-        if activeSource == source, activeURL == url, let player {
+        if activeSource.matches(source), activeURL == url, let player {
+            activeSource = source
             if player.isPlaying {
                 pause()
             } else {
@@ -82,10 +104,11 @@ final class AudioPlayerManager: NSObject, ObservableObject {
 
     /// 原子跳转到指定时间点并开始播放（若已是当前音源直接 seek + resume，避免从 0s 起播杂音）
     func play(url: URL, source: ActivePlaybackSource, startingAt time: TimeInterval) throws {
-        if activeSource == source, activeURL == url, let player {
+        if activeSource.matches(source), activeURL == url, let player {
+            activeSource = source
             let clamped = min(max(0, time), max(0, player.duration - 0.05))
             player.currentTime = clamped
-            currentTime = clamped
+            position.time = clamped
             if !player.isPlaying {
                 try? activateAudioSession()
                 if source.supportsSpeedControl {
@@ -121,7 +144,7 @@ final class AudioPlayerManager: NSObject, ObservableObject {
         self.activeURL = url
         self.activeSource = source
         self.duration = newPlayer.duration
-        self.currentTime = clampedStart
+        position.time = clampedStart
 
         if newPlayer.play() {
             isPlaying = true
@@ -137,6 +160,13 @@ final class AudioPlayerManager: NSObject, ObservableObject {
         } else {
             resume()
         }
+    }
+
+    func didSaveDraft(_ item: GeneratedSpeechItem, url: URL) {
+        guard case .transientDraft(let id, _, _) = activeSource, id == item.id else { return }
+        activeSource = .speechItem(item)
+        activeURL = url
+        updateNowPlayingInfo()
     }
 
     func pause() {
@@ -163,7 +193,7 @@ final class AudioPlayerManager: NSObject, ObservableObject {
         guard let player else { return }
         let clamped = min(max(0, time), max(0, player.duration - 0.05))
         player.currentTime = clamped
-        currentTime = clamped
+        position.time = clamped
         updateNowPlayingInfo()
     }
 
@@ -177,7 +207,7 @@ final class AudioPlayerManager: NSObject, ObservableObject {
         player = nil
         activeURL = nil
         isPlaying = false
-        currentTime = 0
+        position.time = 0
         duration = 0
         activeSource = .none
         MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
@@ -199,8 +229,7 @@ final class AudioPlayerManager: NSObject, ObservableObject {
         progressTimer = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] _ in
             Task { @MainActor [weak self] in
                 guard let self, let player = self.player else { return }
-                self.currentTime = player.currentTime
-                self.duration = player.duration
+                self.position.time = player.currentTime
             }
         }
     }
@@ -253,12 +282,15 @@ final class AudioPlayerManager: NSObject, ObservableObject {
 extension AudioPlayerManager: AVAudioPlayerDelegate {
     nonisolated func audioPlayerDidFinishPlaying(_ player: AVAudioPlayer, successfully flag: Bool) {
         Task { @MainActor in
-            self.isPlaying = false
-            self.currentTime = 0
-            self.stopTimer()
+            guard self.player === player else { return }
             if case .voiceSample = self.activeSource {
-                self.activeSource = .none
+                self.stop()
+                return
             }
+            self.isPlaying = false
+            player.currentTime = 0
+            self.position.time = 0
+            self.stopTimer()
             self.updateNowPlayingInfo()
         }
     }

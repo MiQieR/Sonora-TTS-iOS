@@ -3,10 +3,12 @@ import UIKit
 
 /// 原生分享 / 保存到「文件」App 面板
 struct ShareSheet: UIViewControllerRepresentable {
-    let activityItems: [Any]
+    let payload: ExportPayload
 
     func makeUIViewController(context: Context) -> UIActivityViewController {
-        UIActivityViewController(activityItems: activityItems, applicationActivities: nil)
+        let controller = UIActivityViewController(activityItems: payload.fileURLs, applicationActivities: nil)
+        controller.completionWithItemsHandler = { _, _, _, _ in payload.removeCopies() }
+        return controller
     }
 
     func updateUIViewController(_ uiViewController: UIActivityViewController, context: Context) {}
@@ -16,10 +18,12 @@ struct ShareSheet: UIViewControllerRepresentable {
 struct MiniPlayerBar: View {
     @EnvironmentObject private var appState: AppState
     @EnvironmentObject private var audioPlayer: AudioPlayerManager
+    @EnvironmentObject private var library: SpeechLibraryStore
     @Environment(\.colorScheme) private var scheme
 
     var body: some View {
-        if case .speechItem(let item) = audioPlayer.activeSource {
+        if case .speechItem(let source) = audioPlayer.activeSource,
+           let item = library.items.first(where: { $0.id == source.id }) {
             VStack(spacing: 0) {
                 // LTR 细进度条
                 GeometryReader { geo in
@@ -92,7 +96,6 @@ struct MiniPlayerBar: View {
             .background(
                 RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous)
                     .fill(DS.ColorToken.surface)
-                    .shadow(color: .black.opacity(scheme == .dark ? 0.40 : 0.10), radius: 12, y: 4)
             )
             .overlay(
                 RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous)

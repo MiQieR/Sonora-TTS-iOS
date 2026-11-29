@@ -1,7 +1,7 @@
 import Foundation
 import SwiftUI
 
-struct SynthesizedDraft: Identifiable, Equatable {
+struct SynthesizedDraft: Identifiable {
     let id: UUID
     let wavData: Data
     let tempFileURL: URL
@@ -13,11 +13,6 @@ struct SynthesizedDraft: Identifiable, Equatable {
     let durationSeconds: TimeInterval
     let usedKeyLabel: String
     let chunkCount: Int
-    var savedItem: GeneratedSpeechItem?
-
-    static func == (lhs: SynthesizedDraft, rhs: SynthesizedDraft) -> Bool {
-        lhs.id == rhs.id && lhs.savedItem?.id == rhs.savedItem?.id
-    }
 }
 
 @MainActor
@@ -45,6 +40,8 @@ final class SynthesizeViewModel: ObservableObject {
     @Published var latestDraft: SynthesizedDraft?
 
     private var generationTask: Task<Void, Never>?
+    private var generationID: UUID?
+    private var languageSample = ""
 
     private enum Keys {
         static let model = "gemini_tts_selected_model"
@@ -68,7 +65,8 @@ final class SynthesizeViewModel: ObservableObject {
     }
 
     var estimatedChunkCount: Int {
-        guard trimmedCharacterCount > 0 else { return 0 }
+        let count = trimmedCharacterCount
+        guard count > selectedModel.recommendedChunkLimit else { return count == 0 ? 0 : 1 }
         return TextChunker.split(inputText, maxCharacters: selectedModel.recommendedChunkLimit).count
     }
 
@@ -83,7 +81,10 @@ final class SynthesizeViewModel: ObservableObject {
     }
 
     func updateDetectedLanguage() {
-        detectedLanguageName = TTSLanguage.detectDisplayName(for: inputText)
+        let sample = String(inputText.drop(while: \.isWhitespace).prefix(400))
+        guard sample != languageSample else { return }
+        languageSample = sample
+        detectedLanguageName = TTSLanguage.detectDisplayName(for: sample)
     }
 
     func insertInlineTag(_ tag: String) {
@@ -107,25 +108,10 @@ final class SynthesizeViewModel: ObservableObject {
             return
         }
 
-        // 拆分为按中文顿号/逗号/英文逗号分隔的片段以便精准开关
-        let separators = CharacterSet(charactersIn: "，,；;")
-        var segments = current
-            .components(separatedBy: separators)
-            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
-            .filter { !$0.isEmpty }
-
-        if let exactIndex = segments.firstIndex(of: target) {
-            segments.remove(at: exactIndex)
-            styleInstruction = segments.joined(separator: "，")
-        } else if current == target {
-            styleInstruction = ""
-        } else if current.contains(target) {
-            let cleaned = current
-                .replacingOccurrences(of: "，\(target)", with: "")
-                .replacingOccurrences(of: "\(target)，", with: "")
-                .replacingOccurrences(of: target, with: "")
-                .trimmingCharacters(in: CharacterSet(charactersIn: " ，,；;"))
-            styleInstruction = cleaned
+        if let range = presetRange(target, in: current) {
+            let left = current[..<range.lowerBound].trimmingCharacters(in: Self.styleSeparators)
+            let right = current[range.upperBound...].trimmingCharacters(in: Self.styleSeparators)
+            styleInstruction = [left, right].filter { !$0.isEmpty }.joined(separator: "，")
         } else {
             styleInstruction = "\(current)，\(target)"
         }
@@ -134,10 +120,27 @@ final class SynthesizeViewModel: ObservableObject {
     func isStylePresetActive(_ preset: StylePreset) -> Bool {
         let target = preset.instruction.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !target.isEmpty else { return false }
-        return styleInstruction.contains(target)
+        return presetRange(target, in: styleInstruction) != nil
+    }
+
+    private static let styleSeparators = CharacterSet(charactersIn: "，,；;").union(.whitespacesAndNewlines)
+
+    private func presetRange(_ target: String, in text: String) -> Range<String.Index>? {
+        var start = text.startIndex
+        while let range = text.range(of: target, options: .literal, range: start..<text.endIndex) {
+            let left = text[..<range.lowerBound].trimmingCharacters(in: .whitespaces)
+            let right = text[range.upperBound...].trimmingCharacters(in: .whitespaces)
+            if (left.unicodeScalars.last.map(Self.styleSeparators.contains) ?? true)
+                && (right.unicodeScalars.first.map(Self.styleSeparators.contains) ?? true) {
+                return range
+            }
+            start = range.upperBound
+        }
+        return nil
     }
 
     func cancelGeneration() {
+        generationID = nil
         generationTask?.cancel()
         generationTask = nil
         isGenerating = false
@@ -172,9 +175,19 @@ final class SynthesizeViewModel: ObservableObject {
         )
         let baseURL = appState.customBaseURL
         let langLabel = effectiveLanguageLabel
+        let id = UUID()
+        generationID = id
 
         generationTask = Task { [weak self] in
             guard let self else { return }
+            defer {
+                if self.generationID == id {
+                    self.generationID = nil
+                    self.generationTask = nil
+                    self.isGenerating = false
+                    self.progressStatusText = ""
+                }
+            }
             do {
                 let output = try await appState.ttsClient.synthesize(
                     request: request,
@@ -182,6 +195,7 @@ final class SynthesizeViewModel: ObservableObject {
                     baseURLString: baseURL,
                     onProgress: { [weak self] status in
                         Task { @MainActor in
+                            guard self?.generationID == id else { return }
                             self?.progressStatusText = status
                         }
                     },
@@ -199,7 +213,7 @@ final class SynthesizeViewModel: ObservableObject {
                     .appendingPathComponent("draft_\(draftID.uuidString).wav")
                 try output.wavData.write(to: tempURL, options: .atomic)
 
-                var draft = SynthesizedDraft(
+                let draft = SynthesizedDraft(
                     id: draftID,
                     wavData: output.wavData,
                     tempFileURL: tempURL,
@@ -210,65 +224,51 @@ final class SynthesizeViewModel: ObservableObject {
                     styleInstruction: request.styleInstruction,
                     durationSeconds: output.durationSeconds,
                     usedKeyLabel: output.usedKeyLabel,
-                    chunkCount: output.chunkCount,
-                    savedItem: nil
+                    chunkCount: output.chunkCount
                 )
 
                 if appState.autoSaveToLibrary {
-                    let saved = try appState.libraryStore.saveNewSpeech(
-                        wavData: output.wavData,
-                        originalText: cleaned,
-                        model: request.model,
-                        voice: request.voice,
-                        languageDisplayName: langLabel,
-                        styleInstruction: request.styleInstruction,
-                        durationSeconds: output.durationSeconds,
-                        usedKeyLabel: output.usedKeyLabel,
-                        chunkCount: output.chunkCount
-                    )
-                    draft.savedItem = saved
+                    do {
+                        _ = try self.save(draft, to: appState.libraryStore)
+                    } catch {
+                        self.latestDraft = draft
+                        appState.showToast("语音已生成，自动保存失败，可手动重试", style: .error)
+                        return
+                    }
                 }
 
                 self.latestDraft = draft
-                self.isGenerating = false
-                self.progressStatusText = ""
                 UINotificationFeedbackGenerator().notificationOccurred(.success)
                 appState.showToast(
                     appState.autoSaveToLibrary ? "生成完成并已保存到语音库" : "语音生成完成",
                     style: .success
                 )
-            } catch GeminiTTSError.cancelled {
-                self.isGenerating = false
-                self.progressStatusText = ""
             } catch {
-                self.isGenerating = false
-                self.progressStatusText = ""
+                guard !Task.isCancelled, self.generationID == id else { return }
                 self.errorMessage = error.localizedDescription
                 UINotificationFeedbackGenerator().notificationOccurred(.error)
             }
         }
     }
 
+    private func save(_ draft: SynthesizedDraft, to store: SpeechLibraryStore) throws -> GeneratedSpeechItem {
+        try store.saveNewSpeech(
+            id: draft.id, wavData: draft.wavData, originalText: draft.originalText,
+            model: draft.model, voice: draft.voice, languageDisplayName: draft.languageDisplayName,
+            styleInstruction: draft.styleInstruction, durationSeconds: draft.durationSeconds,
+            usedKeyLabel: draft.usedKeyLabel, chunkCount: draft.chunkCount
+        )
+    }
+
     func saveLatestDraftToLibrary(using appState: AppState) {
-        guard var draft = latestDraft else { return }
-        if draft.savedItem != nil {
+        guard let draft = latestDraft else { return }
+        if appState.libraryStore.items.contains(where: { $0.id == draft.id }) {
             appState.showToast("已保存在语音库中", style: .info)
             return
         }
         do {
-            let saved = try appState.libraryStore.saveNewSpeech(
-                wavData: draft.wavData,
-                originalText: draft.originalText,
-                model: draft.model,
-                voice: draft.voice,
-                languageDisplayName: draft.languageDisplayName,
-                styleInstruction: draft.styleInstruction,
-                durationSeconds: draft.durationSeconds,
-                usedKeyLabel: draft.usedKeyLabel,
-                chunkCount: draft.chunkCount
-            )
-            draft.savedItem = saved
-            latestDraft = draft
+            let saved = try save(draft, to: appState.libraryStore)
+            appState.audioPlayer.didSaveDraft(saved, url: appState.libraryStore.audioURL(for: saved))
             UINotificationFeedbackGenerator().notificationOccurred(.success)
             appState.showToast("已保存到语音库", style: .success)
         } catch {
@@ -278,9 +278,10 @@ final class SynthesizeViewModel: ObservableObject {
 
     func togglePlayLatestDraft(using appState: AppState) {
         guard let draft = latestDraft else { return }
-        if let saved = draft.savedItem {
+        if let saved = appState.libraryStore.items.first(where: { $0.id == draft.id }) {
             appState.togglePlayLibraryItem(saved)
         } else {
+            appState.stopVoicePreview()
             do {
                 try appState.audioPlayer.play(
                     url: draft.tempFileURL,
@@ -298,8 +299,7 @@ final class SynthesizeViewModel: ObservableObject {
 
     func exportLatestDraft(using appState: AppState) {
         guard let draft = latestDraft else { return }
-        let sourceURL = draft.savedItem.map { appState.libraryStore.audioURL(for: $0) } ?? draft.tempFileURL
-        let title = draft.savedItem?.title ?? GeneratedSpeechItem.makeDefaultTitle(from: draft.originalText)
-        appState.exportAudioFile(wavURL: sourceURL, title: title)
+        let saved = appState.libraryStore.items.first(where: { $0.id == draft.id })
+        appState.exportAudioFile(wavURL: draft.tempFileURL, title: saved?.title ?? GeneratedSpeechItem.makeDefaultTitle(from: draft.originalText))
     }
 }

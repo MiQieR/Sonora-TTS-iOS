@@ -82,8 +82,7 @@ final class GeminiTTSClient {
         guard !trimmedText.isEmpty else { throw GeminiTTSError.emptyText }
         guard !keys.isEmpty else { throw GeminiTTSError.noEnabledKeys }
 
-        let normalizedBase = normalizeBaseURL(baseURLString)
-        guard URL(string: normalizedBase) != nil else { throw GeminiTTSError.invalidBaseURL }
+        guard let normalizedBase = Self.validatedBaseURL(baseURLString) else { throw GeminiTTSError.invalidBaseURL }
 
         let chunks = TextChunker.split(trimmedText, maxCharacters: request.model.recommendedChunkLimit)
         var segments: [DecodedPCM] = []
@@ -120,6 +119,7 @@ final class GeminiTTSClient {
                         apiKey: candidate.secret,
                         baseURL: normalizedBase
                     )
+                    try Task.checkCancellation()
                     chunkPCM = pcm
                     lastUsedKey = candidate.item
                     onKeyAttempt(candidate.item.id, .healthy, nil)
@@ -129,6 +129,8 @@ final class GeminiTTSClient {
                     }
                     break
                 } catch is CancellationError {
+                    throw GeminiTTSError.cancelled
+                } catch where Task.isCancelled {
                     throw GeminiTTSError.cancelled
                 } catch let error as GeminiTTSError {
                     let (status, msg) = classify(error: error)
@@ -175,9 +177,9 @@ final class GeminiTTSClient {
 
     /// 免费测试单个 API Key 连通性（调用只读 GET /v1beta/models，不消耗 TTS 额度）
     func testAPIKey(_ apiKey: String, baseURLString: String) async -> (status: APIKeyStatus, message: String) {
-        let base = normalizeBaseURL(baseURLString)
-        guard let url = URL(string: "\(base)/v1beta/models?pageSize=1") else {
-            return (.failed, "Base URL 无效")
+        guard let base = Self.validatedBaseURL(baseURLString),
+              let url = URL(string: "\(base)/v1beta/models?pageSize=1") else {
+            return (.failed, GeminiTTSError.invalidBaseURL.localizedDescription)
         }
         var req = URLRequest(url: url)
         req.httpMethod = "GET"
@@ -185,7 +187,7 @@ final class GeminiTTSClient {
         req.setValue(apiKey, forHTTPHeaderField: "x-goog-api-key")
 
         do {
-            let (data, response) = try await session.data(for: req)
+            let (data, response) = try await session.data(for: req, delegate: EndpointRedirectPolicy.shared)
             guard let http = response as? HTTPURLResponse else {
                 return (.failed, "无效的网络响应")
             }
@@ -499,7 +501,7 @@ final class GeminiTTSClient {
         req.setValue(apiKey, forHTTPHeaderField: "x-goog-api-key")
         req.httpBody = try JSONSerialization.data(withJSONObject: body)
 
-        let (data, response) = try await session.data(for: req)
+        let (data, response) = try await session.data(for: req, delegate: EndpointRedirectPolicy.shared)
         guard let http = response as? HTTPURLResponse else {
             throw GeminiTTSError.httpError(statusCode: 0, message: "无效的网络响应", keyStatus: .failed)
         }
@@ -559,9 +561,29 @@ final class GeminiTTSClient {
         return parts.joined(separator: ", ")
     }
 
-    private func normalizeBaseURL(_ raw: String) -> String {
-        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-        let value = trimmed.isEmpty ? Self.defaultBaseURL : trimmed
-        return value.hasSuffix("/") ? String(value.dropLast()) : value
+    static func validatedBaseURL(_ raw: String) -> String? {
+        let value = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let url = URL(string: value, encodingInvalidCharacters: false),
+              let parts = URLComponents(url: url, resolvingAgainstBaseURL: false),
+              parts.scheme?.lowercased() == "https", let host = parts.host, !host.isEmpty,
+              parts.user == nil, parts.password == nil, parts.query == nil, parts.fragment == nil
+        else { return nil }
+        return String(value.reversed().drop(while: { $0 == "/" }).reversed())
+    }
+}
+
+final class EndpointRedirectPolicy: NSObject, URLSessionTaskDelegate {
+    static let shared = EndpointRedirectPolicy()
+
+    static func allows(from original: URL?, to target: URL?) -> Bool {
+        guard let original, let target, let host = original.host,
+              original.scheme?.lowercased() == "https", target.scheme?.lowercased() == "https",
+              target.user == nil, target.password == nil else { return false }
+        return host.lowercased() == target.host?.lowercased() && (original.port ?? 443) == (target.port ?? 443)
+    }
+
+    func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
+                    newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
+        completionHandler(Self.allows(from: task.originalRequest?.url, to: request.url) ? request : nil)
     }
 }

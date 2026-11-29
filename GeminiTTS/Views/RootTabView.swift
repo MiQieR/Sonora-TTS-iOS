@@ -2,37 +2,20 @@ import SwiftUI
 
 struct RootTabView: View {
     @EnvironmentObject private var appState: AppState
-    @EnvironmentObject private var audioPlayer: AudioPlayerManager
 
     var body: some View {
-        ZStack(alignment: .bottom) {
-            TabView(selection: $appState.selectedTab) {
-                SynthesizeView()
-                    .tabItem {
-                        Label("合成", systemImage: "waveform")
-                    }
-                    .tag(AppTab.synthesize)
-
-                LibraryView()
-                    .tabItem {
-                        Label("语音库", systemImage: "music.note.list")
-                    }
-                    .tag(AppTab.library)
-
-                SettingsView()
-                    .tabItem {
-                        Label("设置", systemImage: "slider.horizontal.3")
-                    }
-                    .tag(AppTab.settings)
-            }
-            .tint(DS.ColorToken.accent)
-
-            // 仅在离开详情播放器、不在合成页且未处于语音库多选模式时展示迷你播放条
-            if appState.shouldShowMiniPlayer {
-                MiniPlayerBar()
-                    .padding(.bottom, 56)
-            }
+        TabView(selection: $appState.selectedTab) {
+            SynthesizeView()
+                .tabItem { Label("合成", systemImage: "waveform") }
+                .tag(AppTab.synthesize)
+            LibraryView()
+                .tabItem { Label("语音库", systemImage: "music.note.list") }
+                .tag(AppTab.library)
+            SettingsView()
+                .tabItem { Label("设置", systemImage: "slider.horizontal.3") }
+                .tag(AppTab.settings)
         }
+        .tint(DS.ColorToken.accent)
         .preferredColorScheme(appState.appearanceMode.colorScheme)
         .overlay(alignment: .top) {
             if let toast = appState.toast {
@@ -42,8 +25,11 @@ struct RootTabView: View {
                     .transition(.move(edge: .top).combined(with: .opacity))
             }
         }
-        .sheet(item: $appState.activeExportPayload) { payload in
-            ShareSheet(activityItems: payload.fileURLs)
+        .sheet(item: Binding(
+            get: { appState.playerSheetItem == nil ? appState.activeExportPayload : nil },
+            set: { if appState.playerSheetItem == nil { appState.activeExportPayload = $0 } }
+        )) { payload in
+            ShareSheet(payload: payload)
         }
         .sheet(item: $appState.playerSheetItem) { item in
             NavigationStack {
@@ -55,6 +41,9 @@ struct RootTabView: View {
                             }
                         }
                     }
+            }
+            .sheet(item: $appState.activeExportPayload) { payload in
+                ShareSheet(payload: payload)
             }
             .preferredColorScheme(appState.appearanceMode.colorScheme)
         }

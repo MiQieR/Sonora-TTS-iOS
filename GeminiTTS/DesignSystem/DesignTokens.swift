@@ -96,19 +96,19 @@ enum DS {
     /// 严格限定 4 档字阶，带暗色模式视网膜字重补偿
     enum Typography {
         static func display(_ scheme: ColorScheme) -> Font {
-            .system(size: 24, weight: scheme == .dark ? .semibold : .bold, design: .default)
+            .title2.weight(scheme == .dark ? .semibold : .bold)
         }
 
         static func title(_ scheme: ColorScheme) -> Font {
-            .system(size: 16, weight: scheme == .dark ? .medium : .semibold, design: .default)
+            .headline.weight(scheme == .dark ? .medium : .semibold)
         }
 
         static func body(_ scheme: ColorScheme) -> Font {
-            .system(size: 14, weight: .regular, design: .default)
+            .subheadline
         }
 
         static func caption(_ scheme: ColorScheme) -> Font {
-            .system(size: 12, weight: scheme == .dark ? .regular : .medium, design: .default)
+            .caption.weight(scheme == .dark ? .regular : .medium)
         }
     }
 

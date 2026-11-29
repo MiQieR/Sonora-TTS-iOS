@@ -60,7 +60,7 @@ struct DSPrimaryButton: View {
                     Text(loadingText ?? title)
                         .font(DS.Typography.title(scheme))
                         .monospacedDigit()
-                        .lineLimit(1)
+                        .multilineTextAlignment(.center)
                 } else {
                     if let systemImage {
                         Image(systemName: systemImage)
@@ -68,12 +68,12 @@ struct DSPrimaryButton: View {
                     }
                     Text(title)
                         .font(DS.Typography.title(scheme))
-                        .lineLimit(1)
                 }
             }
             .foregroundStyle(.white)
             .frame(maxWidth: .infinity)
-            .frame(height: DS.Touch.primaryButtonHeight)
+            .padding(.vertical, DS.Space.sm)
+            .frame(minHeight: DS.Touch.primaryButtonHeight)
             .background(
                 RoundedRectangle(cornerRadius: DS.Radius.md, style: .continuous)
                     .fill(effectivelyDisabled ? DS.ColorToken.accent.opacity(0.45) : DS.ColorToken.accent)
@@ -195,6 +195,37 @@ struct DSToastBanner: View {
                 .strokeBorder(DS.ColorToken.hairline, lineWidth: 0.5)
         )
         .allowsHitTesting(false)
+    }
+}
+
+struct DSSearchField: View {
+    let prompt: String
+    @Binding var text: String
+
+    var body: some View {
+        HStack(spacing: DS.Space.sm) {
+            Image(systemName: "magnifyingglass")
+                .foregroundStyle(.secondary)
+                .accessibilityHidden(true)
+            TextField(prompt, text: $text)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+                .submitLabel(.search)
+            if !text.isEmpty {
+                DSIconButton(systemImage: "xmark.circle.fill", accessibilityLabel: "清除搜索", tint: DS.ColorToken.textSecondary) {
+                    text = ""
+                }
+            }
+        }
+        .font(.subheadline)
+        .padding(.leading, DS.Space.md)
+        .padding(.trailing, DS.Space.xs)
+        .frame(minHeight: DS.Touch.minTarget)
+        .background(DS.ColorToken.surface, in: RoundedRectangle(cornerRadius: DS.Radius.md))
+        .overlay {
+            RoundedRectangle(cornerRadius: DS.Radius.md)
+                .strokeBorder(DS.ColorToken.hairline, lineWidth: 0.5)
+        }
     }
 }
 

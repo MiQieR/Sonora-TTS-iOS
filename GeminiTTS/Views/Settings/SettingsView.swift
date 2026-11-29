@@ -3,749 +3,329 @@ import SwiftUI
 struct SettingsView: View {
     @EnvironmentObject private var appState: AppState
     @EnvironmentObject private var apiKeyStore: APIKeyStore
-    @EnvironmentObject private var libraryStore: SpeechLibraryStore
-    @EnvironmentObject private var stylePresetStore: StylePresetStore
-    @Environment(\.colorScheme) private var scheme
+    @EnvironmentObject private var library: SpeechLibraryStore
+    @EnvironmentObject private var presets: StylePresetStore
+    @State private var sheet: SettingsSheet?
+    @State private var deleteKey: APIKeyItem?
+    @State private var testingID: UUID?
 
-    @State private var showAddKeySheet = false
-    @State private var showBatchImportSheet = false
-    @State private var editingKey: APIKeyItem?
-    @State private var testingKeyID: UUID?
-    @State private var showBaseURLSheet = false
-
-    private var appVersionLabel: String {
-        let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.0.4"
-        let build = Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "5"
-        return "v\(version) (\(build))"
+    private enum SettingsSheet: Identifiable {
+        case add, edit(APIKeyItem), batch, server
+        var id: String {
+            switch self {
+            case .add: "add"
+            case .edit(let item): item.id.uuidString
+            case .batch: "batch"
+            case .server: "server"
+            }
+        }
     }
 
     var body: some View {
         NavigationStack {
-            ZStack {
-                DS.ColorToken.background.ignoresSafeArea()
-
-                ScrollView {
-                    VStack(spacing: DS.Space.lg) {
-                        apiKeyPoolSection
-                        appearanceAndTemplatesSection
-                        preferencesSection
-                        storageSection
-                    }
-                    .padding(.horizontal, DS.Space.lg)
-                    .padding(.top, DS.Space.md)
-                    .padding(.bottom, 100)
-                }
-            }
-            .navigationTitle("设置")
-            .navigationBarTitleDisplayMode(.large)
-            .sheet(isPresented: $showAddKeySheet) {
-                AddOrEditKeySheet(existingItem: nil)
-            }
-            .sheet(item: $editingKey) { item in
-                AddOrEditKeySheet(existingItem: item)
-            }
-            .sheet(isPresented: $showBatchImportSheet) {
-                BatchImportKeysSheet()
-            }
-            .sheet(isPresented: $showBaseURLSheet) {
-                BaseURLEditorSheet(baseURL: $appState.customBaseURL)
-            }
-        }
-    }
-
-    // MARK: - Multi-API Key Failover Pool
-
-    private var apiKeyPoolSection: some View {
-        VStack(alignment: .leading, spacing: DS.Space.sm) {
-            HStack {
-                Text("API 密钥池")
-                    .font(DS.Typography.title(scheme))
-                    .foregroundStyle(DS.ColorToken.textPrimary)
-                Spacer()
-                Text("出错自动顺延下一个")
-                    .font(DS.Typography.caption(scheme))
-                    .foregroundStyle(DS.ColorToken.textSecondary)
-            }
-            .padding(.horizontal, DS.Space.xs)
-
-            DSCard(padding: DS.Space.lg) {
-                VStack(spacing: DS.Space.md) {
+            Form {
+                Section {
                     if apiKeyStore.keys.isEmpty {
-                        VStack(spacing: DS.Space.sm) {
-                            Image(systemName: "key.horizontal")
-                                .font(.system(size: 28, weight: .light))
-                                .foregroundStyle(DS.ColorToken.textTertiary)
-                            Text("暂未添加 Gemini API Key")
-                                .font(DS.Typography.body(scheme))
-                                .foregroundStyle(DS.ColorToken.textSecondary)
-                        }
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, DS.Space.md)
-                    } else {
-                        ForEach(Array(apiKeyStore.keys.enumerated()), id: \.element.id) { index, item in
-                            keyRow(item, index: index)
-                            if index < apiKeyStore.keys.count - 1 {
-                                DSHairlineDivider()
+                        Label {
+                            VStack(alignment: .leading, spacing: DS.Space.xs) {
+                                Text("尚未添加密钥").font(.headline)
+                                Text("添加 Gemini API Key 后即可合成语音。")
+                                    .font(.subheadline).foregroundStyle(.secondary)
                             }
+                        } icon: {
+                            Image(systemName: "key").foregroundStyle(DS.ColorToken.accent)
                         }
+                        .padding(.vertical, DS.Space.xs)
                     }
-
-                    DSHairlineDivider()
-
-                    HStack(spacing: DS.Space.sm) {
-                        Button {
-                            showAddKeySheet = true
-                        } label: {
-                            Label("添加密钥", systemImage: "plus")
-                                .font(DS.Typography.body(scheme))
-                                .fontWeight(.semibold)
-                                .foregroundStyle(.white)
-                                .frame(maxWidth: .infinity)
-                                .frame(height: 44)
-                                .background(
-                                    RoundedRectangle(cornerRadius: DS.Radius.sm, style: .continuous)
-                                        .fill(DS.ColorToken.accent)
-                                )
-                        }
-                        .buttonStyle(DSButtonStyle())
-
-                        Button {
-                            showBatchImportSheet = true
-                        } label: {
-                            Label("批量导入", systemImage: "text.badge.plus")
-                                .font(DS.Typography.body(scheme))
-                                .fontWeight(.medium)
-                                .foregroundStyle(DS.ColorToken.textPrimary)
-                                .frame(maxWidth: .infinity)
-                                .frame(height: 44)
-                                .background(
-                                    RoundedRectangle(cornerRadius: DS.Radius.sm, style: .continuous)
-                                        .fill(DS.ColorToken.surfaceSecondary)
-                                )
-                        }
-                        .buttonStyle(DSButtonStyle())
-                    }
-                }
-            }
-        }
-    }
-
-    private func keyRow(_ item: APIKeyItem, index: Int) -> some View {
-        VStack(alignment: .leading, spacing: DS.Space.sm) {
-            HStack(spacing: DS.Space.sm) {
-                Text("#\(index + 1)")
-                    .font(.system(size: 12, weight: .semibold, design: .monospaced))
-                    .foregroundStyle(DS.ColorToken.textTertiary)
-                    .frame(width: 24, alignment: .leading)
-
-                VStack(alignment: .leading, spacing: 2) {
-                    HStack(spacing: DS.Space.sm) {
-                        Text(item.label)
-                            .font(DS.Typography.body(scheme))
-                            .fontWeight(.medium)
-                            .foregroundStyle(item.isEnabled ? DS.ColorToken.textPrimary : DS.ColorToken.textTertiary)
-
-                        statusBadge(item.lastStatus)
-                    }
-
-                    Text(item.maskedKey)
-                        .font(.system(size: 12, design: .monospaced))
-                        .foregroundStyle(DS.ColorToken.textSecondary)
-                }
-
-                Spacer(minLength: 0)
-
-                Toggle("", isOn: Binding(
-                    get: { item.isEnabled },
-                    set: { _ in apiKeyStore.toggleEnabled(id: item.id) }
-                ))
-                .labelsHidden()
-                .tint(DS.ColorToken.accent)
-            }
-
-            if let err = item.lastErrorMessage, !err.isEmpty {
-                Text(err)
-                    .font(DS.Typography.caption(scheme))
-                    .foregroundStyle(DS.ColorToken.danger)
-                    .lineLimit(2)
-                    .padding(.leading, 32)
-            }
-
-            HStack(spacing: DS.Space.sm) {
-                Spacer(minLength: 32)
-
-                Button {
-                    testKey(item)
-                } label: {
-                    HStack(spacing: 4) {
-                        if testingKeyID == item.id {
-                            ProgressView().scaleEffect(0.7)
-                        } else {
-                            Image(systemName: "bolt.horizontal")
-                        }
-                        Text("测试")
-                    }
-                    .font(DS.Typography.caption(scheme))
-                    .foregroundStyle(DS.ColorToken.accent)
-                    .padding(.horizontal, DS.Space.md)
-                    .frame(height: 32)
-                    .background(
-                        RoundedRectangle(cornerRadius: DS.Radius.sm, style: .continuous)
-                            .fill(DS.ColorToken.accent.opacity(0.10))
-                    )
-                }
-                .buttonStyle(DSButtonStyle())
-                .disabled(testingKeyID != nil)
-
-                if index > 0 {
-                    Button {
-                        withAnimation(DS.Motion.spring) {
-                            apiKeyStore.moveUp(id: item.id)
-                        }
-                    } label: {
-                        Text("上移")
-                            .font(DS.Typography.caption(scheme))
-                            .foregroundStyle(DS.ColorToken.textPrimary)
-                            .padding(.horizontal, DS.Space.md)
-                            .frame(height: 32)
-                            .background(
-                                RoundedRectangle(cornerRadius: DS.Radius.sm, style: .continuous)
-                                    .fill(DS.ColorToken.surfaceSecondary)
-                            )
-                    }
-                    .buttonStyle(DSButtonStyle())
-                }
-
-                Button {
-                    editingKey = item
-                } label: {
-                    Text("编辑")
-                        .font(DS.Typography.caption(scheme))
-                        .foregroundStyle(DS.ColorToken.textPrimary)
-                        .padding(.horizontal, DS.Space.md)
-                        .frame(height: 32)
-                        .background(
-                            RoundedRectangle(cornerRadius: DS.Radius.sm, style: .continuous)
-                                .fill(DS.ColorToken.surfaceSecondary)
-                        )
-                }
-                .buttonStyle(DSButtonStyle())
-
-                Button(role: .destructive) {
-                    withAnimation(DS.Motion.spring) {
-                        apiKeyStore.delete(id: item.id)
-                    }
-                    appState.showToast("已删除密钥", style: .info)
-                } label: {
-                    Text("删除")
-                        .font(DS.Typography.caption(scheme))
-                        .foregroundStyle(DS.ColorToken.danger)
-                        .padding(.horizontal, DS.Space.md)
-                        .frame(height: 32)
-                        .background(
-                            RoundedRectangle(cornerRadius: DS.Radius.sm, style: .continuous)
-                                .fill(DS.ColorToken.danger.opacity(0.10))
-                        )
-                }
-                .buttonStyle(DSButtonStyle())
-            }
-        }
-    }
-
-    private func statusBadge(_ status: APIKeyStatus) -> some View {
-        let color: Color
-        switch status {
-        case .healthy: color = DS.ColorToken.success
-        case .rateLimited: color = DS.ColorToken.warning
-        case .invalid, .failed: color = DS.ColorToken.danger
-        case .untested: color = DS.ColorToken.textSecondary
-        }
-        return DSBadge(
-            text: status.label,
-            tint: color,
-            background: color.opacity(0.12)
-        )
-    }
-
-    // MARK: - Appearance & Style Templates Section
-
-    private var appearanceAndTemplatesSection: some View {
-        VStack(alignment: .leading, spacing: DS.Space.sm) {
-            Text("外观与样板")
-                .font(DS.Typography.title(scheme))
-                .foregroundStyle(DS.ColorToken.textPrimary)
-                .padding(.horizontal, DS.Space.xs)
-
-            DSCard(padding: 0) {
-                VStack(spacing: 0) {
-                    VStack(alignment: .leading, spacing: DS.Space.sm) {
-                        Text("界面主题")
-                            .font(DS.Typography.body(scheme))
-                            .foregroundStyle(DS.ColorToken.textPrimary)
-
-                        Picker("界面主题", selection: $appState.appearanceMode) {
-                            ForEach(AppAppearanceMode.allCases) { mode in
-                                Text(mode.displayName).tag(mode)
+                    ForEach(apiKeyStore.keys) { key in keyRow(key) }
+                    Button { sheet = .add } label: { Label("添加密钥", systemImage: "plus") }
+                    Button { sheet = .batch } label: { Label("批量导入", systemImage: "text.badge.plus") }
+                    Button { sheet = .server } label: {
+                        LabeledContent {
+                            HStack(spacing: DS.Space.xs) {
+                                Text(URL(string: appState.customBaseURL)?.host ?? "检查地址")
+                                    .lineLimit(1).truncationMode(.middle)
+                                Image(systemName: "chevron.right").font(.caption2)
                             }
-                        }
-                        .pickerStyle(.segmented)
+                            .foregroundStyle(.secondary)
+                        } label: { Text("服务器地址").foregroundStyle(.primary) }
                     }
-                    .padding(.horizontal, DS.Space.lg)
-                    .padding(.vertical, DS.Space.md)
+                } header: {
+                    Text("API 连接")
+                } footer: {
+                    Text("密钥保存在本机钥匙串。合成时按顺序使用已启用的密钥，失败后尝试下一条。")
+                }
 
-                    DSHairlineDivider().padding(.leading, DS.Space.lg)
-
+                Section("合成与播放") {
+                    Toggle("自动保存到语音库", isOn: $appState.autoSaveToLibrary)
+                    PlaybackRateSetting()
+                    Picker("导出格式", selection: $appState.exportFormat) {
+                        ForEach(ExportAudioFormat.allCases) { Text($0.displayName).tag($0) }
+                    }
                     NavigationLink {
                         StylePresetManagerView()
                     } label: {
-                        HStack {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text("语气与表达样板")
-                                    .font(DS.Typography.body(scheme))
-                                    .foregroundStyle(DS.ColorToken.textPrimary)
-                                Text("自定义合成页中快捷填入的语气按钮")
-                                    .font(DS.Typography.caption(scheme))
-                                    .foregroundStyle(DS.ColorToken.textSecondary)
-                            }
-                            Spacer()
-                            Text("\(stylePresetStore.presets.count) 个")
-                                .font(DS.Typography.caption(scheme))
-                                .monospacedDigit()
-                                .foregroundStyle(DS.ColorToken.textSecondary)
-                            Image(systemName: "chevron.right")
-                                .font(.system(size: 12, weight: .semibold))
-                                .foregroundStyle(DS.ColorToken.textTertiary)
-                        }
-                        .padding(.horizontal, DS.Space.lg)
-                        .padding(.vertical, DS.Space.md)
-                        .contentShape(Rectangle())
+                        LabeledContent("语气样板", value: "\(presets.presets.count) 个")
                     }
-                    .buttonStyle(.plain)
                 }
+                Section("外观") {
+                    Picker("界面主题", selection: $appState.appearanceMode) {
+                        ForEach(AppAppearanceMode.allCases) { Text($0.displayName).tag($0) }
+                    }
+                }
+                Section("本机信息") {
+                    LabeledContent("语音库", value: "\(library.items.count) 条 · \(ByteCountFormatter.string(fromByteCount: library.totalStorageBytes, countStyle: .file))")
+                    LabeledContent("离线试听", value: "\(Self.sampleCount) 种音色")
+                    if let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String,
+                       let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String {
+                        LabeledContent("应用版本", value: "\(version) (\(build))")
+                    }
+                }
+            }
+            .navigationTitle("设置")
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                if appState.shouldShowMiniPlayer { MiniPlayerBar() }
+            }
+            .sheet(item: $sheet) { destination in
+                Group {
+                    switch destination {
+                    case .add: KeyEditorSheet(existing: nil)
+                    case .edit(let item): KeyEditorSheet(existing: item)
+                    case .batch: BatchImportKeysSheet()
+                    case .server: BaseURLEditorSheet(baseURL: $appState.customBaseURL)
+                    }
+                }
+                .presentationDetents([.medium, .large])
+                .presentationDragIndicator(.visible)
+                .preferredColorScheme(appState.appearanceMode.colorScheme)
+            }
+            .alert("删除 API 密钥？", isPresented: Binding(
+                get: { deleteKey != nil },
+                set: { if !$0 { deleteKey = nil } }
+            ), presenting: deleteKey) { key in
+                Button("取消", role: .cancel) {}
+                Button("删除", role: .destructive) {
+                    do { try apiKeyStore.delete(id: key.id) }
+                    catch { appState.showToast(error.localizedDescription, style: .error) }
+                }
+            } message: { key in
+                Text("“\(key.label)”将从本机移除，已生成的语音不会受到影响。")
             }
         }
     }
 
-    // MARK: - Preferences Section
+    private static let sampleCount = VoiceSampleService.bundledVoiceCount()
 
-    private var preferencesSection: some View {
-        VStack(alignment: .leading, spacing: DS.Space.sm) {
-            Text("音频与网络")
-                .font(DS.Typography.title(scheme))
-                .foregroundStyle(DS.ColorToken.textPrimary)
-                .padding(.horizontal, DS.Space.xs)
-
-            DSCard(padding: 0) {
-                VStack(spacing: 0) {
-                    Toggle(isOn: $appState.autoSaveToLibrary) {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("生成后自动保存到语音库")
-                                .font(DS.Typography.body(scheme))
-                                .foregroundStyle(DS.ColorToken.textPrimary)
-                            Text("关闭后可在生成结果中按需手动保存")
-                                .font(DS.Typography.caption(scheme))
-                                .foregroundStyle(DS.ColorToken.textSecondary)
-                        }
+    private func keyRow(_ key: APIKeyItem) -> some View {
+        VStack(alignment: .leading, spacing: DS.Space.xs) {
+            HStack(spacing: DS.Space.sm) {
+                Toggle(isOn: Binding(get: { key.isEnabled }, set: { _ in apiKeyStore.toggleEnabled(id: key.id) })) {
+                    VStack(alignment: .leading, spacing: DS.Space.xs) {
+                        Text(key.label).font(.headline)
+                        Text(key.maskedKey).font(.caption.monospaced()).foregroundStyle(.secondary)
                     }
-                    .tint(DS.ColorToken.accent)
-                    .padding(.horizontal, DS.Space.lg)
-                    .padding(.vertical, DS.Space.md)
-
-                    DSHairlineDivider().padding(.leading, DS.Space.lg)
-
-                    HStack {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("默认导出格式")
-                                .font(DS.Typography.body(scheme))
-                                .foregroundStyle(DS.ColorToken.textPrimary)
-                            Text(appState.exportFormat.detailText)
-                                .font(DS.Typography.caption(scheme))
-                                .foregroundStyle(DS.ColorToken.textSecondary)
-                        }
-                        Spacer()
-                        Picker("导出格式", selection: $appState.exportFormat) {
-                            ForEach(ExportAudioFormat.allCases) { fmt in
-                                Text(fmt.displayName).tag(fmt)
-                            }
-                        }
-                        .pickerStyle(.menu)
-                    }
-                    .padding(.horizontal, DS.Space.lg)
-                    .padding(.vertical, DS.Space.md)
-
-                    DSHairlineDivider().padding(.leading, DS.Space.lg)
-
-                    Button {
-                        showBaseURLSheet = true
-                    } label: {
-                        HStack {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text("API 服务器地址")
-                                    .font(DS.Typography.body(scheme))
-                                    .foregroundStyle(DS.ColorToken.textPrimary)
-                                Text(appState.customBaseURL)
-                                    .font(.system(size: 12, design: .monospaced))
-                                    .foregroundStyle(DS.ColorToken.textSecondary)
-                                    .lineLimit(1)
-                            }
-                            Spacer()
-                            Image(systemName: "chevron.right")
-                                .font(.system(size: 12, weight: .semibold))
-                                .foregroundStyle(DS.ColorToken.textTertiary)
-                        }
-                        .padding(.horizontal, DS.Space.lg)
-                        .padding(.vertical, DS.Space.md)
+                }
+                .accessibilityLabel("启用 \(key.label)")
+                Menu {
+                    Button("测试连接", systemImage: "bolt") { testKey(key) }
+                        .disabled(testingID != nil)
+                    Button("提高优先级", systemImage: "arrow.up") { apiKeyStore.moveUp(id: key.id) }
+                        .disabled(apiKeyStore.keys.first?.id == key.id)
+                    Button("编辑", systemImage: "pencil") { sheet = .edit(key) }
+                    Button("删除", systemImage: "trash", role: .destructive) { deleteKey = key }
+                } label: {
+                    Image(systemName: "ellipsis.circle")
+                        .frame(width: 44, height: 44)
                         .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
+                }
+                .accessibilityLabel("\(key.label) 的操作")
+            }
+            if testingID == key.id {
+                ProgressView("正在测试连接…").font(.caption)
+            } else {
+                Text(key.isEnabled ? key.lastStatus.label : "未启用")
+                    .font(.caption.weight(.medium))
+                    .foregroundStyle(key.isEnabled && key.lastStatus == .healthy ? DS.ColorToken.success : DS.ColorToken.textSecondary)
+                if let error = key.lastErrorMessage {
+                    Text(error).font(.caption).foregroundStyle(DS.ColorToken.danger).textSelection(.enabled)
                 }
             }
         }
-    }
-
-    // MARK: - Storage & Version Section
-
-    private var storageSection: some View {
-        VStack(alignment: .leading, spacing: DS.Space.sm) {
-            Text("存储与版本")
-                .font(DS.Typography.title(scheme))
-                .foregroundStyle(DS.ColorToken.textPrimary)
-                .padding(.horizontal, DS.Space.xs)
-
-            DSCard(padding: 0) {
-                VStack(spacing: 0) {
-                    HStack {
-                        Text("已保存语音（\(libraryStore.items.count) 条）")
-                            .font(DS.Typography.body(scheme))
-                            .monospacedDigit()
-                            .foregroundStyle(DS.ColorToken.textPrimary)
-                        Spacer()
-                        Text(ByteCountFormatter.string(fromByteCount: libraryStore.totalStorageBytes, countStyle: .file))
-                            .font(DS.Typography.caption(scheme))
-                            .monospacedDigit()
-                            .foregroundStyle(DS.ColorToken.textSecondary)
-                    }
-                    .padding(.horizontal, DS.Space.lg)
-                    .frame(minHeight: 50)
-
-                    DSHairlineDivider().padding(.leading, DS.Space.lg)
-
-                    HStack {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("预设音色试听")
-                                .font(DS.Typography.body(scheme))
-                                .foregroundStyle(DS.ColorToken.textPrimary)
-                            let bundledCount = VoiceSampleService.bundledVoiceCount()
-                            Text("已内置 \(bundledCount) 种官方试听音频（离线可用）")
-                                .font(DS.Typography.caption(scheme))
-                                .monospacedDigit()
-                                .foregroundStyle(DS.ColorToken.textSecondary)
-                        }
-                        Spacer()
-                    }
-                    .padding(.horizontal, DS.Space.lg)
-                    .padding(.vertical, DS.Space.md)
-
-                    DSHairlineDivider().padding(.leading, DS.Space.lg)
-
-                    HStack {
-                        Text("应用版本")
-                            .font(DS.Typography.body(scheme))
-                            .foregroundStyle(DS.ColorToken.textPrimary)
-                        Spacer()
-                        Text(appVersionLabel)
-                            .font(DS.Typography.caption(scheme))
-                            .monospacedDigit()
-                            .foregroundStyle(DS.ColorToken.textSecondary)
-                    }
-                    .padding(.horizontal, DS.Space.lg)
-                    .frame(minHeight: 50)
-                }
-            }
-        }
+        .padding(.vertical, DS.Space.xs)
     }
 
     private func testKey(_ item: APIKeyItem) {
         guard let secret = apiKeyStore.secret(for: item.id) else {
-            appState.showToast("未在 Keychain 中找到密钥内容", style: .error)
+            appState.showToast("钥匙串中没有这条密钥，请重新编辑。", style: .error)
             return
         }
-        testingKeyID = item.id
+        let endpoint = appState.customBaseURL
+        testingID = item.id
         Task {
-            let result = await appState.ttsClient.testAPIKey(secret, baseURLString: appState.customBaseURL)
-            apiKeyStore.recordResult(
-                id: item.id,
-                status: result.status,
-                errorMessage: result.status == .healthy ? nil : result.message
-            )
-            testingKeyID = nil
-            appState.showToast(
-                "\(item.label)：\(result.message)",
-                style: result.status == .healthy ? .success : .error
-            )
+            let result = await appState.ttsClient.testAPIKey(secret, baseURLString: endpoint)
+            testingID = nil
+            guard endpoint == appState.customBaseURL, apiKeyStore.secret(for: item.id) == secret else { return }
+            apiKeyStore.recordResult(id: item.id, status: result.status, errorMessage: result.status == .healthy ? nil : result.message)
         }
     }
 }
 
-// MARK: - Add / Edit Key Sheet (防误触关闭保护)
+private struct PlaybackRateSetting: View {
+    @EnvironmentObject private var player: AudioPlayerManager
 
-private struct AddOrEditKeySheet: View {
-    let existingItem: APIKeyItem?
-
-    @EnvironmentObject private var appState: AppState
-    @EnvironmentObject private var apiKeyStore: APIKeyStore
-    @Environment(\.dismiss) private var dismiss
-    @Environment(\.colorScheme) private var scheme
-
-    @State private var label: String = ""
-    @State private var rawKey: String = ""
-    @State private var revealKey: Bool = false
-
-    private var hasUnsavedInput: Bool {
-        !label.trimmingCharacters(in: .whitespaces).isEmpty || !rawKey.trimmingCharacters(in: .whitespaces).isEmpty
+    var body: some View {
+        Picker("朗读倍速", selection: $player.playbackRate) {
+            ForEach(AudioPlayerManager.playbackRates, id: \.self) { rate in
+                Text("\(rate.formatted())×").tag(rate)
+            }
+        }
     }
+}
+
+private struct KeyEditorSheet: View {
+    let existing: APIKeyItem?
+    @EnvironmentObject private var store: APIKeyStore
+    @Environment(\.dismiss) private var dismiss
+    @State private var label: String
+    @State private var rawKey = ""
+    @State private var reveal = false
+    @State private var error: String?
+
+    init(existing: APIKeyItem?) {
+        self.existing = existing
+        _label = State(initialValue: existing?.label ?? "")
+    }
+
+    private var changed: Bool { label != (existing?.label ?? "") || !rawKey.isEmpty }
 
     var body: some View {
         NavigationStack {
-            ZStack {
-                DS.ColorToken.background.ignoresSafeArea()
-
-                ScrollView {
-                    VStack(alignment: .leading, spacing: DS.Space.lg) {
-                        VStack(alignment: .leading, spacing: DS.Space.sm) {
-                            Text("备注名称")
-                                .font(DS.Typography.caption(scheme))
-                                .foregroundStyle(DS.ColorToken.textSecondary)
-                            TextField("例如：主力账号、备用 Key", text: $label)
-                                .font(DS.Typography.body(scheme))
-                                .padding(.horizontal, DS.Space.md)
-                                .frame(height: 46)
-                                .background(
-                                    RoundedRectangle(cornerRadius: DS.Radius.sm, style: .continuous)
-                                        .fill(DS.ColorToken.surface)
-                                )
-                                .overlay(
-                                    RoundedRectangle(cornerRadius: DS.Radius.sm, style: .continuous)
-                                        .strokeBorder(DS.ColorToken.hairline, lineWidth: 0.5)
-                                )
+            Form {
+                Section("备注名称") { TextField("例如：主力账号", text: $label) }
+                Section {
+                    HStack {
+                        Group {
+                            if reveal { TextField("API Key", text: $rawKey) }
+                            else { SecureField("API Key", text: $rawKey) }
                         }
-
-                        VStack(alignment: .leading, spacing: DS.Space.sm) {
-                            Text(existingItem == nil ? "Gemini API Key" : "更新 API Key（留空则保持不变）")
-                                .font(DS.Typography.caption(scheme))
-                                .foregroundStyle(DS.ColorToken.textSecondary)
-
-                            HStack(spacing: DS.Space.xs) {
-                                Group {
-                                    if revealKey {
-                                        TextField("AIzaSy...", text: $rawKey)
-                                    } else {
-                                        SecureField("AIzaSy...", text: $rawKey)
-                                    }
-                                }
-                                .font(.system(size: 14, design: .monospaced))
-                                .textInputAutocapitalization(.never)
-                                .autocorrectionDisabled()
-
-                                DSIconButton(
-                                    systemImage: revealKey ? "eye.slash" : "eye",
-                                    accessibilityLabel: revealKey ? "隐藏密钥" : "显示密钥",
-                                    tint: DS.ColorToken.textSecondary
-                                ) {
-                                    revealKey.toggle()
-                                }
-                            }
-                            .padding(.leading, DS.Space.md)
-                            .padding(.trailing, DS.Space.xs)
-                            .frame(height: 46)
-                            .background(
-                                RoundedRectangle(cornerRadius: DS.Radius.sm, style: .continuous)
-                                    .fill(DS.ColorToken.surface)
-                            )
-                            .overlay(
-                                RoundedRectangle(cornerRadius: DS.Radius.sm, style: .continuous)
-                                    .strokeBorder(DS.ColorToken.hairline, lineWidth: 0.5)
-                            )
-
-                            Text("密钥加密保存在本机 iOS Keychain 中，仅用于直连您配置的 Gemini API 端点。")
-                                .font(DS.Typography.caption(scheme))
-                                .foregroundStyle(DS.ColorToken.textSecondary)
-                        }
-
-                        DSPrimaryButton(
-                            title: existingItem == nil ? "保存密钥" : "更新密钥",
-                            isDisabled: existingItem == nil && rawKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                        ) {
-                            save()
+                        .font(.body.monospaced())
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                        .privacySensitive()
+                        DSIconButton(systemImage: reveal ? "eye.slash" : "eye", accessibilityLabel: reveal ? "隐藏密钥" : "显示密钥") {
+                            reveal.toggle()
                         }
                     }
-                    .padding(DS.Space.lg)
+                } footer: {
+                    Text(existing == nil ? "密钥只发送到设置中指定的服务器。" : "不更换密钥时请留空。")
                 }
+                if let error { Text(error).foregroundStyle(DS.ColorToken.danger) }
             }
-            .navigationTitle(existingItem == nil ? "添加 API Key" : "编辑 API Key")
+            .navigationTitle(existing == nil ? "添加密钥" : "编辑密钥")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    Button("取消") { dismiss() }
-                }
-            }
-            .onAppear {
-                if let existingItem {
-                    label = existingItem.label
+                ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("保存") {
+                        do {
+                            if let existing { try store.updateKey(id: existing.id, label: label, newRawKey: rawKey) }
+                            else { try store.addKey(label: label, rawKey: rawKey) }
+                            dismiss()
+                        } catch { self.error = error.localizedDescription }
+                    }
+                    .disabled(existing == nil ? rawKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty : !changed)
                 }
             }
         }
-        .presentationDetents([.fraction(0.60)])
-        .presentationDragIndicator(.visible)
-        .interactiveDismissDisabled(hasUnsavedInput)
-        .preferredColorScheme(appState.appearanceMode.colorScheme)
-    }
-
-    private func save() {
-        do {
-            if let existingItem {
-                try apiKeyStore.updateKey(id: existingItem.id, label: label, newRawKey: rawKey)
-                appState.showToast("密钥已更新", style: .success)
-            } else {
-                try apiKeyStore.addKey(label: label, rawKey: rawKey)
-                appState.showToast("已添加到密钥池", style: .success)
-            }
-            dismiss()
-        } catch {
-            appState.showToast(error.localizedDescription, style: .error)
-        }
+        .interactiveDismissDisabled(changed)
     }
 }
-
-// MARK: - Batch Import Keys Sheet (防误触关闭保护)
 
 private struct BatchImportKeysSheet: View {
     @EnvironmentObject private var appState: AppState
-    @EnvironmentObject private var apiKeyStore: APIKeyStore
+    @EnvironmentObject private var store: APIKeyStore
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.colorScheme) private var scheme
-
-    @State private var multilineKeys: String = ""
+    @State private var keys = ""
+    @State private var error: String?
 
     var body: some View {
         NavigationStack {
-            ZStack {
-                DS.ColorToken.background.ignoresSafeArea()
-
-                ScrollView {
-                    VStack(alignment: .leading, spacing: DS.Space.lg) {
-                        Text("每行输入一个 API Key，也支持“备注名: AIza...”格式。")
-                            .font(DS.Typography.caption(scheme))
-                            .foregroundStyle(DS.ColorToken.textSecondary)
-
-                        TextEditor(text: $multilineKeys)
-                            .font(.system(size: 13, design: .monospaced))
-                            .textInputAutocapitalization(.never)
-                            .autocorrectionDisabled()
-                            .scrollContentBackground(.hidden)
-                            .padding(DS.Space.md)
-                            .frame(minHeight: 160)
-                            .background(
-                                RoundedRectangle(cornerRadius: DS.Radius.md, style: .continuous)
-                                    .fill(DS.ColorToken.surface)
-                            )
-                            .overlay(
-                                RoundedRectangle(cornerRadius: DS.Radius.md, style: .continuous)
-                                    .strokeBorder(DS.ColorToken.hairline, lineWidth: 0.5)
-                            )
-
-                        DSPrimaryButton(
-                            title: "导入到密钥池",
-                            isDisabled: multilineKeys.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                        ) {
-                            do {
-                                let count = try apiKeyStore.addBatchKeys(from: multilineKeys)
-                                appState.showToast("已成功导入 \(count) 个密钥", style: .success)
-                                dismiss()
-                            } catch {
-                                appState.showToast(error.localizedDescription, style: .error)
-                            }
-                        }
-                    }
-                    .padding(DS.Space.lg)
-                }
+            Form {
+                Section {
+                    TextEditor(text: $keys)
+                        .font(.subheadline.monospaced())
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                        .frame(minHeight: 120)
+                        .privacySensitive()
+                        .accessibilityLabel("待导入的密钥")
+                } footer: { Text("每行一个密钥，也支持“备注名: API Key”。重复密钥会自动跳过。") }
+                if let error { Text(error).foregroundStyle(DS.ColorToken.danger) }
             }
-            .navigationTitle("批量导入密钥")
+            .navigationTitle("批量导入")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    Button("取消") { dismiss() }
+                ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("导入") {
+                        do {
+                            let result = try store.addBatchKeys(from: keys)
+                            let skipped = result.duplicates > 0 ? "，跳过 \(result.duplicates) 个重复项" : ""
+                            appState.showToast("已导入 \(result.added) 个密钥\(skipped)", style: .success)
+                            dismiss()
+                        } catch { self.error = error.localizedDescription }
+                    }
+                    .disabled(keys.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }
             }
         }
-        .presentationDetents([.fraction(0.65)])
-        .presentationDragIndicator(.visible)
-        .interactiveDismissDisabled(!multilineKeys.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-        .preferredColorScheme(appState.appearanceMode.colorScheme)
+        .interactiveDismissDisabled(!keys.isEmpty)
     }
 }
 
-// MARK: - Base URL Sheet
-
 private struct BaseURLEditorSheet: View {
     @Binding var baseURL: String
-    @EnvironmentObject private var appState: AppState
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.colorScheme) private var scheme
+    @State private var draft: String
 
-    @State private var draftURL: String = ""
+    init(baseURL: Binding<String>) {
+        _baseURL = baseURL
+        _draft = State(initialValue: baseURL.wrappedValue)
+    }
 
     var body: some View {
+        let validated = GeminiTTSClient.validatedBaseURL(draft)
         NavigationStack {
-            ZStack {
-                DS.ColorToken.background.ignoresSafeArea()
-
-                VStack(alignment: .leading, spacing: DS.Space.lg) {
-                    TextField("https://generativelanguage.googleapis.com", text: $draftURL)
-                        .font(.system(size: 14, design: .monospaced))
+            Form {
+                Section {
+                    TextField("https://…", text: $draft, axis: .vertical)
+                        .font(.subheadline.monospaced())
                         .keyboardType(.URL)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
-                        .padding(.horizontal, DS.Space.md)
-                        .frame(height: 46)
-                        .background(
-                            RoundedRectangle(cornerRadius: DS.Radius.sm, style: .continuous)
-                                .fill(DS.ColorToken.surface)
-                        )
-                        .overlay(
-                            RoundedRectangle(cornerRadius: DS.Radius.sm, style: .continuous)
-                                .strokeBorder(DS.ColorToken.hairline, lineWidth: 0.5)
-                        )
-
-                    Button("恢复默认官方地址") {
-                        draftURL = GeminiTTSClient.defaultBaseURL
+                        .accessibilityLabel("服务器地址")
+                } footer: {
+                    if validated == nil {
+                        Text("请输入完整的 HTTPS 地址，不含账号、密码、查询参数或片段。")
+                            .foregroundStyle(DS.ColorToken.danger)
+                    } else {
+                        Text("密钥和朗读文本会发送到此地址，请只使用你信任的服务器。")
                     }
-                    .font(DS.Typography.caption(scheme))
-                    .foregroundStyle(DS.ColorToken.accent)
-
-                    DSPrimaryButton(title: "保存地址") {
-                        let cleaned = draftURL.trimmingCharacters(in: .whitespacesAndNewlines)
-                        baseURL = cleaned.isEmpty ? GeminiTTSClient.defaultBaseURL : cleaned
-                        dismiss()
-                    }
-
-                    Spacer()
                 }
-                .padding(DS.Space.lg)
+                Button("恢复官方地址") { draft = GeminiTTSClient.defaultBaseURL }
             }
             .navigationTitle("API 服务器地址")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    Button("取消") { dismiss() }
+                ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("保存") {
+                        if let validated { baseURL = validated; dismiss() }
+                    }
+                    .disabled(validated == nil)
                 }
             }
-            .onAppear {
-                draftURL = baseURL
-            }
         }
-        .presentationDetents([.fraction(0.45)])
-        .presentationDragIndicator(.visible)
-        .preferredColorScheme(appState.appearanceMode.colorScheme)
+        .interactiveDismissDisabled(draft != baseURL)
     }
 }

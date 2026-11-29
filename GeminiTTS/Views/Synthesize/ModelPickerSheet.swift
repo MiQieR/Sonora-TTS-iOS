@@ -65,6 +65,7 @@ struct ModelPickerSheet: View {
                                 )
                             }
                             .buttonStyle(DSButtonStyle())
+                            .accessibilityAddTraits(isSelected ? .isSelected : [])
                         }
                     }
                     .padding(DS.Space.lg)
@@ -80,7 +81,7 @@ struct ModelPickerSheet: View {
                 }
             }
         }
-        .presentationDetents([.fraction(0.65), .fraction(0.85)])
+        .presentationDetents([.medium, .large])
         .presentationDragIndicator(.visible)
     }
 }

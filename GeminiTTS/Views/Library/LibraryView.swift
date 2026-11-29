@@ -23,16 +23,16 @@ struct LibraryView: View {
     @State private var showBatchDeleteConfirm = false
 
     private var filteredItems: [GeneratedSpeechItem] {
-        libraryStore.items.filter { item in
+        let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
+        return libraryStore.items.filter { item in
             if filter == .favorites && !item.isFavorite {
                 return false
             }
-            let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
             guard !query.isEmpty else { return true }
-            return item.title.lowercased().contains(query)
-                || item.originalText.lowercased().contains(query)
-                || item.voiceName.lowercased().contains(query)
-                || item.modelName.lowercased().contains(query)
+            return item.title.localizedCaseInsensitiveContains(query)
+                || item.originalText.localizedCaseInsensitiveContains(query)
+                || item.voiceName.localizedCaseInsensitiveContains(query)
+                || item.modelName.localizedCaseInsensitiveContains(query)
         }
     }
 
@@ -42,13 +42,6 @@ struct LibraryView: View {
 
     private var allFilteredSelected: Bool {
         !filteredItems.isEmpty && filteredItems.allSatisfy { selectedIDs.contains($0.id) }
-    }
-
-    private var hasMiniPlayerOverlay: Bool {
-        if case .speechItem = audioPlayer.activeSource {
-            return !appState.isLibrarySelecting
-        }
-        return false
     }
 
     var body: some View {
@@ -67,7 +60,7 @@ struct LibraryView: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
             }
-            .navigationTitle(appState.isLibrarySelecting ? "已选 \(selectedIDs.count) 项" : "语音库")
+            .navigationTitle(appState.isLibrarySelecting ? "已选 \(selectedItems.count) 项" : "语音库")
             .navigationBarTitleDisplayMode(appState.isLibrarySelecting ? .inline : .large)
             .toolbar {
                 if !libraryStore.items.isEmpty {
@@ -100,15 +93,17 @@ struct LibraryView: View {
                 if appState.isLibrarySelecting {
                     batchActionBar
                         .transition(.move(edge: .bottom).combined(with: .opacity))
+                } else if appState.shouldShowMiniPlayer {
+                    MiniPlayerBar()
                 }
             }
             .animation(DS.Motion.quick, value: appState.isLibrarySelecting)
-            .onChange(of: libraryStore.items.count) { _, newCount in
-                if newCount == 0 && appState.isLibrarySelecting {
+            .onChange(of: filteredItems.map(\.id)) { _, visibleIDs in
+                guard appState.isLibrarySelecting else { return }
+                if libraryStore.items.isEmpty {
                     exitSelectionMode()
                 } else {
-                    let validIDs = Set(libraryStore.items.map(\.id))
-                    selectedIDs = selectedIDs.intersection(validIDs)
+                    selectedIDs.formIntersection(visibleIDs)
                 }
             }
             .onDisappear {
@@ -131,6 +126,7 @@ struct LibraryView: View {
                     }
                     renameTarget = nil
                 }
+                .disabled(renameDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             }
             .confirmationDialog(
                 "确认删除这条语音记录？",
@@ -138,28 +134,26 @@ struct LibraryView: View {
                     get: { deleteTarget != nil },
                     set: { if !$0 { deleteTarget = nil } }
                 ),
-                titleVisibility: .visible
-            ) {
+                titleVisibility: .visible,
+                presenting: deleteTarget
+            ) { target in
                 Button("删除语音", role: .destructive) {
-                    if let target = deleteTarget {
-                        if audioPlayer.isCurrentSpeechItem(target.id) {
-                            audioPlayer.stop()
-                        }
-                        libraryStore.delete(id: target.id)
-                        appState.showToast("已删除语音", style: .info)
+                    if audioPlayer.isCurrentSpeechItem(target.id) {
+                        audioPlayer.stop()
                     }
-                    deleteTarget = nil
+                    libraryStore.delete(id: target.id)
+                    appState.showToast("已删除语音", style: .info)
                 }
                 Button("取消", role: .cancel) { deleteTarget = nil }
-            } message: {
+            } message: { _ in
                 Text("删除后将同时移除本地音频文件与原文记录。")
             }
             .confirmationDialog(
-                "确认删除选中的 \(selectedIDs.count) 条语音？",
+                "确认删除选中的 \(selectedItems.count) 条语音？",
                 isPresented: $showBatchDeleteConfirm,
                 titleVisibility: .visible
             ) {
-                Button("删除 \(selectedIDs.count) 条语音", role: .destructive) {
+                Button("删除 \(selectedItems.count) 条语音", role: .destructive) {
                     performBatchDelete()
                 }
                 Button("取消", role: .cancel) {}
@@ -202,7 +196,7 @@ struct LibraryView: View {
     }
 
     private func performBatchDelete() {
-        let idsToDelete = selectedIDs
+        let idsToDelete = Set(selectedItems.map(\.id))
         guard !idsToDelete.isEmpty else { return }
 
         if case .speechItem(let playing) = audioPlayer.activeSource, idsToDelete.contains(playing.id) {
@@ -218,32 +212,7 @@ struct LibraryView: View {
 
     private var filterHeader: some View {
         VStack(spacing: DS.Space.md) {
-            HStack(spacing: DS.Space.sm) {
-                Image(systemName: "magnifyingglass")
-                    .font(.system(size: 14))
-                    .foregroundStyle(DS.ColorToken.textSecondary)
-                TextField("搜索原文、标题或音色", text: $searchText)
-                    .font(DS.Typography.body(scheme))
-                    .submitLabel(.search)
-                if !searchText.isEmpty {
-                    Button { searchText = "" } label: {
-                        Image(systemName: "xmark.circle.fill")
-                            .foregroundStyle(DS.ColorToken.textTertiary)
-                            .frame(width: 28, height: 28)
-                    }
-                    .buttonStyle(.plain)
-                }
-            }
-            .padding(.horizontal, DS.Space.md)
-            .frame(height: 44)
-            .background(
-                RoundedRectangle(cornerRadius: DS.Radius.md, style: .continuous)
-                    .fill(DS.ColorToken.surface)
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: DS.Radius.md, style: .continuous)
-                    .strokeBorder(DS.ColorToken.hairline, lineWidth: 0.5)
-            )
+            DSSearchField(prompt: "搜索标题、原文或音色", text: $searchText)
 
             Picker("筛选", selection: $filter) {
                 ForEach(LibraryFilter.allCases) { f in
@@ -264,20 +233,18 @@ struct LibraryView: View {
                 }
 
                 if filteredItems.isEmpty {
-                    VStack(spacing: DS.Space.sm) {
-                        Image(systemName: "doc.text.magnifyingglass")
-                            .font(.system(size: 28))
-                            .foregroundStyle(DS.ColorToken.textTertiary)
-                        Text("没有符合条件的语音")
-                            .font(DS.Typography.body(scheme))
-                            .foregroundStyle(DS.ColorToken.textSecondary)
+                    ContentUnavailableView {
+                        Label(searchText.isEmpty ? "还没有收藏" : "未找到匹配的语音", systemImage: searchText.isEmpty ? "star" : "magnifyingglass")
+                    } description: {
+                        Text(searchText.isEmpty ? "在语音的更多菜单中点「收藏」，就能在这里找到它。" : "试试其他标题、原文片段或音色名称。")
+                    } actions: {
+                        Button(searchText.isEmpty ? "查看全部语音" : "清除搜索") {
+                            if searchText.isEmpty { filter = .all } else { searchText = "" }
+                        }
                     }
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, DS.Space.xxl)
                 }
             }
             .padding(DS.Space.lg)
-            .padding(.bottom, hasMiniPlayerOverlay ? 76 : DS.Space.sm)
         }
         .scrollDismissesKeyboard(.interactively)
     }
@@ -295,6 +262,7 @@ struct LibraryView: View {
                     cardContent(item: item, isPlaying: isPlaying, isSelecting: true, isSelected: isSelected)
                 }
                 .buttonStyle(DSButtonStyle())
+                .accessibilityAddTraits(isSelected ? .isSelected : [])
             } else {
                 cardContent(item: item, isPlaying: isPlaying, isSelecting: false, isSelected: false)
             }
@@ -381,6 +349,7 @@ struct LibraryView: View {
                             .frame(width: DS.Touch.minTarget, height: DS.Touch.minTarget)
                             .contentShape(Rectangle())
                     }
+                    .accessibilityLabel("\(item.title) 的操作")
                 }
             }
 
@@ -443,8 +412,8 @@ struct LibraryView: View {
     // MARK: - Batch Action Bar (Safe Area + >= 48pt Touch Target)
 
     private var batchActionBar: some View {
-        let count = selectedIDs.count
-        let disabled = count == 0 || appState.isPreparingBatchExport
+        let count = selectedItems.count
+        let disabled = count == 0 || appState.isPreparingExport
 
         return VStack(spacing: 0) {
             DSHairlineDivider()
@@ -463,7 +432,7 @@ struct LibraryView: View {
                     }
                 } label: {
                     HStack(spacing: DS.Space.sm) {
-                        if appState.isPreparingBatchExport {
+                        if appState.isPreparingExport {
                             ProgressView()
                                 .scaleEffect(0.85)
                                 .tint(DS.ColorToken.accent)

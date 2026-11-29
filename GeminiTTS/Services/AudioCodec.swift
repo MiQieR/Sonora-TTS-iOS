@@ -152,14 +152,7 @@ enum AudioCodec {
     }
 
     /// 将本地 WAV 转码为轻量化 M4A (AAC)，便于快速分享与下载
-    static func exportM4A(from wavURL: URL, outputFileName: String, directory: URL? = nil) async throws -> URL {
-        let targetDir = directory ?? FileManager.default.temporaryDirectory
-        let safeName = sanitizeFilename(outputFileName)
-        let destinationURL = targetDir.appendingPathComponent("\(safeName).m4a")
-        if FileManager.default.fileExists(atPath: destinationURL.path) {
-            try? FileManager.default.removeItem(at: destinationURL)
-        }
-
+    private static func exportM4A(from wavURL: URL, to destinationURL: URL) async throws {
         let asset = AVURLAsset(url: wavURL)
         guard let session = AVAssetExportSession(asset: asset, presetName: AVAssetExportPresetAppleM4A) else {
             throw NSError(domain: "AudioCodec", code: 2, userInfo: [NSLocalizedDescriptionKey: "当前设备不支持 M4A 转码"])
@@ -176,23 +169,6 @@ enum AudioCodec {
         guard session.status == .completed else {
             throw session.error ?? NSError(domain: "AudioCodec", code: 3, userInfo: [NSLocalizedDescriptionKey: "导出 M4A 失败"])
         }
-        return destinationURL
-    }
-
-    static func prepareExportCopy(from wavURL: URL, title: String, format: ExportAudioFormat, directory: URL? = nil) async throws -> URL {
-        let targetDir = directory ?? FileManager.default.temporaryDirectory
-        let safeName = sanitizeFilename(title)
-        switch format {
-        case .wav:
-            let dest = targetDir.appendingPathComponent("\(safeName).wav")
-            if FileManager.default.fileExists(atPath: dest.path) {
-                try? FileManager.default.removeItem(at: dest)
-            }
-            try FileManager.default.copyItem(at: wavURL, to: dest)
-            return dest
-        case .m4a:
-            return try await exportM4A(from: wavURL, outputFileName: safeName, directory: targetDir)
-        }
     }
 
     /// 批量导出多条语音文件：自动分配独立导出目录并对同名文件追加序号防覆盖
@@ -204,21 +180,27 @@ enum AudioCodec {
             .appendingPathComponent("GeminiTTS_Export_\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: batchDir, withIntermediateDirectories: true)
 
-        var usedNames: [String: Int] = [:]
+        var usedNames = Set<String>()
         var results: [URL] = []
-
-        for entry in entries {
-            let base = sanitizeFilename(entry.title)
-            let count = (usedNames[base] ?? 0) + 1
-            usedNames[base] = count
-            let uniqueTitle = count == 1 ? base : "\(base)_\(count)"
-            let url = try await prepareExportCopy(
-                from: entry.wavURL,
-                title: uniqueTitle,
-                format: format,
-                directory: batchDir
-            )
-            results.append(url)
+        do {
+            for entry in entries {
+                let base = sanitizeFilename(entry.title)
+                var name = base
+                var suffix = 2
+                while !usedNames.insert(name.lowercased()).inserted {
+                    name = "\(base)_\(suffix)"
+                    suffix += 1
+                }
+                let url = batchDir.appendingPathComponent("\(name).\(format.rawValue)")
+                switch format {
+                case .wav: try FileManager.default.copyItem(at: entry.wavURL, to: url)
+                case .m4a: try await exportM4A(from: entry.wavURL, to: url)
+                }
+                results.append(url)
+            }
+        } catch {
+            try? FileManager.default.removeItem(at: batchDir)
+            throw error
         }
         return results
     }

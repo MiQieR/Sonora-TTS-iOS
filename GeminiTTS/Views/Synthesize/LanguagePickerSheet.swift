@@ -24,39 +24,21 @@ struct LanguagePickerSheet: View {
                 DS.ColorToken.background.ignoresSafeArea()
 
                 VStack(spacing: 0) {
-                    HStack(spacing: DS.Space.sm) {
-                        Image(systemName: "magnifyingglass")
-                            .font(.system(size: 14))
-                            .foregroundStyle(DS.ColorToken.textSecondary)
-                        TextField("搜索语言（中文、粤语、英语、日语…）", text: $searchText)
-                            .font(DS.Typography.body(scheme))
-                            .submitLabel(.search)
-                        if !searchText.isEmpty {
-                            Button { searchText = "" } label: {
-                                Image(systemName: "xmark.circle.fill")
-                                    .foregroundStyle(DS.ColorToken.textTertiary)
-                                    .frame(width: 28, height: 28)
-                            }
-                            .buttonStyle(.plain)
-                        }
-                    }
-                    .padding(.horizontal, DS.Space.md)
-                    .frame(height: 44)
-                    .background(
-                        RoundedRectangle(cornerRadius: DS.Radius.md, style: .continuous)
-                            .fill(DS.ColorToken.surface)
-                    )
-                    .overlay(
-                        RoundedRectangle(cornerRadius: DS.Radius.md, style: .continuous)
-                            .strokeBorder(DS.ColorToken.hairline, lineWidth: 0.5)
-                    )
-                    .padding(.horizontal, DS.Space.lg)
-                    .padding(.vertical, DS.Space.md)
+                    DSSearchField(prompt: "搜索语言名称或代码", text: $searchText)
+                        .padding(.horizontal, DS.Space.lg)
+                        .padding(.vertical, DS.Space.md)
 
                     DSHairlineDivider()
 
                     ScrollView {
                         LazyVStack(spacing: DS.Space.sm) {
+                            if filteredLanguages.isEmpty {
+                                ContentUnavailableView {
+                                    Label("未找到匹配的语言", systemImage: "magnifyingglass")
+                                } actions: {
+                                    Button("清除搜索") { searchText = "" }
+                                }
+                            }
                             ForEach(filteredLanguages) { lang in
                                 let isSelected = lang.code == selectedLanguage.code
                                 Button {
@@ -103,6 +85,7 @@ struct LanguagePickerSheet: View {
                                     )
                                 }
                                 .buttonStyle(DSButtonStyle())
+                                .accessibilityAddTraits(isSelected ? .isSelected : [])
                             }
                         }
                         .padding(DS.Space.lg)
@@ -120,7 +103,7 @@ struct LanguagePickerSheet: View {
                 }
             }
         }
-        .presentationDetents([.fraction(0.62), .fraction(0.85)])
+        .presentationDetents([.medium, .large])
         .presentationDragIndicator(.visible)
     }
 }

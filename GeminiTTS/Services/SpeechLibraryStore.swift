@@ -8,11 +8,11 @@ final class SpeechLibraryStore: ObservableObject {
     private let audioDirectory: URL
     private let metadataURL: URL
 
-    init() {
+    init(baseDirectory: URL? = nil) {
         let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first!
-        self.baseDirectory = docs.appendingPathComponent("SpeechLibrary", isDirectory: true)
-        self.audioDirectory = baseDirectory.appendingPathComponent("audio", isDirectory: true)
-        self.metadataURL = baseDirectory.appendingPathComponent("metadata.json")
+        self.baseDirectory = baseDirectory ?? docs.appendingPathComponent("SpeechLibrary", isDirectory: true)
+        self.audioDirectory = self.baseDirectory.appendingPathComponent("audio", isDirectory: true)
+        self.metadataURL = self.baseDirectory.appendingPathComponent("metadata.json")
 
         try? FileManager.default.createDirectory(at: audioDirectory, withIntermediateDirectories: true)
         load()
@@ -28,6 +28,7 @@ final class SpeechLibraryStore: ObservableObject {
 
     @discardableResult
     func saveNewSpeech(
+        id: UUID = UUID(),
         wavData: Data,
         originalText: String,
         model: GeminiTTSModel,
@@ -38,7 +39,6 @@ final class SpeechLibraryStore: ObservableObject {
         usedKeyLabel: String,
         chunkCount: Int
     ) throws -> GeneratedSpeechItem {
-        let id = UUID()
         let fileName = "\(id.uuidString).wav"
         let fileURL = audioDirectory.appendingPathComponent(fileName)
         try wavData.write(to: fileURL, options: .atomic)
@@ -62,8 +62,14 @@ final class SpeechLibraryStore: ObservableObject {
             chunkCount: chunkCount
         )
 
-        items.insert(item, at: 0)
-        persist()
+        let updated = [item] + items
+        do {
+            try writeMetadata(updated)
+        } catch {
+            try? FileManager.default.removeItem(at: fileURL)
+            throw error
+        }
+        items = updated
         return item
     }
 
@@ -108,11 +114,13 @@ final class SpeechLibraryStore: ObservableObject {
     }
 
     private func persist() {
+        try? writeMetadata(items)
+    }
+
+    private func writeMetadata(_ records: [GeneratedSpeechItem]) throws {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
         encoder.dateEncodingStrategy = .iso8601
-        if let data = try? encoder.encode(items) {
-            try? data.write(to: metadataURL, options: .atomic)
-        }
+        try encoder.encode(records).write(to: metadataURL, options: .atomic)
     }
 }

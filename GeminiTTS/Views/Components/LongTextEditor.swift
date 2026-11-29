@@ -30,6 +30,16 @@ final class LongTextEditorController: ObservableObject {
 
     /// 在当前光标位置（或选中区域）精准插入标记；若未聚焦则插入上次记忆的光标位置或末尾
     func insertTag(_ tag: String, fallbackText: Binding<String>) {
+        replaceSelection(fallbackText: fallbackText) { text, range in
+            Self.formattedTagForInsertion(tag, in: text, at: range)
+        }
+    }
+
+    func insertText(_ text: String, fallbackText: Binding<String>) {
+        replaceSelection(fallbackText: fallbackText) { _, _ in text }
+    }
+
+    private func replaceSelection(fallbackText: Binding<String>, replacement: (NSString, NSRange) -> String) {
         if let textView {
             // 若中文输入法正处于拼音组合态，先确认现有组合文本，避免吞字
             if textView.markedTextRange != nil {
@@ -42,7 +52,7 @@ final class LongTextEditorController: ObservableObject {
             let clampedLength = min(max(0, rawRange.length), currentNSString.length - clampedLocation)
             let safeRange = NSRange(location: clampedLocation, length: clampedLength)
 
-            let formatted = Self.formattedTagForInsertion(tag, in: currentNSString, at: safeRange)
+            let formatted = replacement(currentNSString, safeRange)
 
             if let startPos = textView.position(from: textView.beginningOfDocument, offset: safeRange.location),
                let endPos = textView.position(from: startPos, offset: safeRange.length),
@@ -62,9 +72,12 @@ final class LongTextEditorController: ObservableObject {
         }
 
         // Fallback（极少出现：尚未挂载 UITextView）
-        let result = Self.insertingInlineTag(tag, into: fallbackText.wrappedValue, at: lastSelectedRange)
-        fallbackText.wrappedValue = result.text
-        lastSelectedRange = NSRange(location: result.cursorLocation, length: 0)
+        let original = fallbackText.wrappedValue as NSString
+        let location = min(lastSelectedRange.location, original.length)
+        let range = NSRange(location: location, length: min(lastSelectedRange.length, original.length - location))
+        let inserted = replacement(original, range)
+        fallbackText.wrappedValue = original.replacingCharacters(in: range, with: inserted)
+        lastSelectedRange = NSRange(location: location + inserted.utf16.count, length: 0)
     }
 
     static func formattedTagForInsertion(_ tag: String, in text: NSString, at range: NSRange) -> String {
@@ -135,25 +148,28 @@ struct LongTextEditor: UIViewRepresentable {
         textView.keyboardDismissMode = .interactive
         textView.textContainerInset = UIEdgeInsets(top: 10, left: 4, bottom: 14, right: 4)
         textView.textContainer.lineFragmentPadding = 4
-        textView.adjustsFontForContentSizeCategory = false
+        textView.adjustsFontForContentSizeCategory = true
+        textView.accessibilityLabel = "朗读文本"
         // 禁用非连续布局，彻底消除长文本中间编辑/中文输入时光标与内容跳到底部并出现空白的 UIKit 经典问题
         textView.layoutManager.allowsNonContiguousLayout = false
 
         let paragraphStyle = NSMutableParagraphStyle()
         paragraphStyle.lineSpacing = 6
         let typingAttrs: [NSAttributedString.Key: Any] = [
-            .font: UIFont.systemFont(ofSize: 15, weight: .regular),
+            .font: UIFont.preferredFont(forTextStyle: .body),
             .foregroundColor: UIColor(DS.ColorToken.textPrimary),
             .paragraphStyle: paragraphStyle,
         ]
         textView.typingAttributes = typingAttrs
-        textView.font = UIFont.systemFont(ofSize: 15, weight: .regular)
+        textView.font = UIFont.preferredFont(forTextStyle: .body)
         textView.textColor = UIColor(DS.ColorToken.textPrimary)
 
         // 占位提示 Label
         let placeholderLabel = UILabel()
         placeholderLabel.text = placeholder
-        placeholderLabel.font = UIFont.systemFont(ofSize: 15, weight: .regular)
+        placeholderLabel.font = UIFont.preferredFont(forTextStyle: .body)
+        placeholderLabel.adjustsFontForContentSizeCategory = true
+        placeholderLabel.isAccessibilityElement = false
         placeholderLabel.textColor = UIColor(DS.ColorToken.textTertiary)
         placeholderLabel.numberOfLines = 0
         placeholderLabel.translatesAutoresizingMaskIntoConstraints = false
@@ -212,7 +228,7 @@ struct LongTextEditor: UIViewRepresentable {
                 let paragraphStyle = NSMutableParagraphStyle()
                 paragraphStyle.lineSpacing = 6
                 let attrs: [NSAttributedString.Key: Any] = [
-                    .font: UIFont.systemFont(ofSize: 15, weight: .regular),
+                    .font: UIFont.preferredFont(forTextStyle: .body),
                     .foregroundColor: UIColor(DS.ColorToken.textPrimary),
                     .paragraphStyle: paragraphStyle,
                 ]
@@ -341,7 +357,8 @@ final class KeyboardTagAccessoryView: UIInputView {
         self.onInsertTag = onInsertTag
         self.onDone = onDone
         // 使用 .default + 显式不透明底层视图，避免 iOS 26/27 下 .keyboard 样式过透导致与正文重影
-        super.init(frame: CGRect(x: 0, y: 0, width: UIScreen.main.bounds.width, height: 48), inputViewStyle: .default)
+        super.init(frame: CGRect(x: 0, y: 0, width: 0, height: 48), inputViewStyle: .default)
+        autoresizingMask = .flexibleWidth
         self.allowsSelfSizing = true
         self.isOpaque = true
         self.backgroundColor = UIColor(DS.ColorToken.surface)
@@ -457,7 +474,7 @@ final class KeyboardTagAccessoryView: UIInputView {
 
             doneButton.trailingAnchor.constraint(equalTo: safeAreaLayoutGuide.trailingAnchor, constant: -10),
             doneButton.centerYAnchor.constraint(equalTo: centerYAnchor),
-            doneButton.heightAnchor.constraint(equalToConstant: 34),
+            doneButton.heightAnchor.constraint(equalToConstant: 44),
 
             tagsContainer.leadingAnchor.constraint(equalTo: countLabel.trailingAnchor, constant: 8),
             tagsContainer.trailingAnchor.constraint(equalTo: doneButton.leadingAnchor, constant: -8),
@@ -495,7 +512,7 @@ final class KeyboardTagAccessoryView: UIInputView {
         button.addAction(UIAction { [weak self] _ in
             self?.onInsertTag(item.tag)
         }, for: .touchUpInside)
-        button.heightAnchor.constraint(equalToConstant: 32).isActive = true
+        button.heightAnchor.constraint(equalToConstant: 44).isActive = true
         return button
     }
 

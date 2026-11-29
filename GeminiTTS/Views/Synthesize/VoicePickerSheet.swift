@@ -6,15 +6,16 @@ struct VoicePickerSheet: View {
     @EnvironmentObject private var audioPlayer: AudioPlayerManager
     @Environment(\.dismiss) private var dismiss
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     @State private var searchText: String = ""
     @State private var selectedGender: VoiceGender = .all
 
     private var filteredVoices: [TTSVoice] {
-        TTSVoice.allVoices.filter { voice in
+        let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        return TTSVoice.allVoices.filter { voice in
             let matchesGender = selectedGender == .all || voice.gender == selectedGender
             guard matchesGender else { return false }
-            let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
             guard !query.isEmpty else { return true }
             return voice.name.lowercased().contains(query)
                 || voice.styleCN.lowercased().contains(query)
@@ -30,34 +31,7 @@ struct VoicePickerSheet: View {
 
                 VStack(spacing: 0) {
                     VStack(spacing: DS.Space.md) {
-                        HStack(spacing: DS.Space.sm) {
-                            Image(systemName: "magnifyingglass")
-                                .font(.system(size: 14))
-                                .foregroundStyle(DS.ColorToken.textSecondary)
-                            TextField("搜索音色名称或风格（如 Kore、温暖）", text: $searchText)
-                                .font(DS.Typography.body(scheme))
-                                .submitLabel(.search)
-                            if !searchText.isEmpty {
-                                Button {
-                                    searchText = ""
-                                } label: {
-                                    Image(systemName: "xmark.circle.fill")
-                                        .foregroundStyle(DS.ColorToken.textTertiary)
-                                        .frame(width: 28, height: 28)
-                                }
-                                .buttonStyle(.plain)
-                            }
-                        }
-                        .padding(.horizontal, DS.Space.md)
-                        .frame(height: 44)
-                        .background(
-                            RoundedRectangle(cornerRadius: DS.Radius.md, style: .continuous)
-                                .fill(DS.ColorToken.surface)
-                        )
-                        .overlay(
-                            RoundedRectangle(cornerRadius: DS.Radius.md, style: .continuous)
-                                .strokeBorder(DS.ColorToken.hairline, lineWidth: 0.5)
-                        )
+                        DSSearchField(prompt: "搜索音色名称或风格", text: $searchText)
 
                         Picker("性别", selection: $selectedGender) {
                             ForEach(VoiceGender.allCases) { gender in
@@ -78,16 +52,14 @@ struct VoicePickerSheet: View {
                             }
 
                             if filteredVoices.isEmpty {
-                                VStack(spacing: DS.Space.sm) {
-                                    Image(systemName: "waveform.slash")
-                                        .font(.system(size: 28))
-                                        .foregroundStyle(DS.ColorToken.textTertiary)
-                                    Text("未找到匹配的音色")
-                                        .font(DS.Typography.body(scheme))
-                                        .foregroundStyle(DS.ColorToken.textSecondary)
+                                ContentUnavailableView {
+                                    Label("未找到匹配的音色", systemImage: "magnifyingglass")
+                                } actions: {
+                                    Button("清除筛选") {
+                                        searchText = ""
+                                        selectedGender = .all
+                                    }
                                 }
-                                .frame(maxWidth: .infinity)
-                                .padding(.vertical, DS.Space.xxl)
                             }
                         }
                         .padding(DS.Space.lg)
@@ -95,7 +67,7 @@ struct VoicePickerSheet: View {
                     .scrollDismissesKeyboard(.interactively)
                 }
             }
-            .navigationTitle("预设音色（30）")
+            .navigationTitle("选择音色")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
@@ -105,14 +77,10 @@ struct VoicePickerSheet: View {
                 }
             }
         }
-        .presentationDetents([.fraction(0.65), .fraction(0.88)])
+        .presentationDetents([.medium, .large])
         .presentationDragIndicator(.visible)
         .preferredColorScheme(appState.appearanceMode.colorScheme)
-        .onDisappear {
-            if case .voiceSample = audioPlayer.activeSource {
-                audioPlayer.stop()
-            }
-        }
+        .onDisappear { appState.stopVoicePreview() }
     }
 
     private func voiceRow(_ voice: TTSVoice) -> some View {
@@ -127,39 +95,42 @@ struct VoicePickerSheet: View {
                 dismiss()
             } label: {
                 HStack(spacing: DS.Space.md) {
-                    ZStack {
-                        RoundedRectangle(cornerRadius: DS.Radius.sm, style: .continuous)
-                            .fill(isSelected ? DS.ColorToken.accent : DS.ColorToken.surfaceSecondary)
-                        Text(String(voice.name.prefix(1)))
-                            .font(DS.Typography.title(scheme))
-                            .foregroundStyle(isSelected ? .white : DS.ColorToken.textPrimary)
+                    if !typeSize.isAccessibilitySize {
+                        ZStack {
+                            RoundedRectangle(cornerRadius: DS.Radius.sm, style: .continuous)
+                                .fill(isSelected ? DS.ColorToken.accent : DS.ColorToken.surfaceSecondary)
+                            Text(String(voice.name.prefix(1)))
+                                .font(DS.Typography.title(scheme))
+                                .foregroundStyle(isSelected ? .white : DS.ColorToken.textPrimary)
+                        }
+                        .frame(width: 40, height: 40)
+                        .accessibilityHidden(true)
                     }
-                    .frame(width: 40, height: 40)
 
                     VStack(alignment: .leading, spacing: 3) {
-                        HStack(spacing: DS.Space.sm) {
+                        HStack(spacing: DS.Space.xs) {
                             Text(voice.name)
                                 .font(DS.Typography.title(scheme))
                                 .foregroundStyle(DS.ColorToken.textPrimary)
-                            DSBadge(
-                                text: voice.styleCN,
-                                tint: isSelected ? DS.ColorToken.accent : DS.ColorToken.textSecondary,
-                                background: isSelected ? DS.ColorToken.accent.opacity(0.12) : DS.ColorToken.surfaceSecondary
-                            )
-                            Text(voice.gender.rawValue)
-                                .font(DS.Typography.caption(scheme))
-                                .foregroundStyle(DS.ColorToken.textTertiary)
+                            if isSelected {
+                                Image(systemName: "checkmark.circle.fill")
+                                    .font(.caption).foregroundStyle(DS.ColorToken.accent)
+                                    .accessibilityHidden(true)
+                            }
                         }
-                        Text("\(voice.descriptionCN) · 音高\(voice.pitchCN)")
+                        Text("\(voice.styleCN) · \(voice.gender.rawValue) · 音高\(voice.pitchCN)")
                             .font(DS.Typography.caption(scheme))
                             .foregroundStyle(DS.ColorToken.textSecondary)
-                            .lineLimit(1)
+                        Text(voice.descriptionCN)
+                            .font(.caption).foregroundStyle(.secondary)
                     }
                     Spacer(minLength: 0)
                 }
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            .multilineTextAlignment(.leading)
+            .accessibilityAddTraits(isSelected ? .isSelected : [])
 
             DSIconButton(
                 systemImage: isPlaying ? "stop.fill" : "play.fill",
