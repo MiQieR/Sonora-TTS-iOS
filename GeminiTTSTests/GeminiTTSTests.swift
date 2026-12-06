@@ -505,7 +505,15 @@ final class GeminiTTSTests: XCTestCase {
         let previous = scene.keyWindow
         let window = UIWindow(windowScene: scene)
         defer { window.isHidden = true; previous?.makeKeyAndVisible() }
-        let state = AppState()
+        let suite = UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(suite)
+        defer {
+            defaults.removePersistentDomain(forName: suite)
+            try? FileManager.default.removeItem(at: directory)
+        }
+        let state = AppState(defaults: defaults, libraryStore: SpeechLibraryStore(baseDirectory: directory))
+        state.appearanceMode = .light
         let root = RootTabView().environmentObject(state)
             .environmentObject(state.apiKeyStore).environmentObject(state.libraryStore)
             .environmentObject(state.stylePresetStore).environmentObject(state.audioPlayer)
@@ -530,16 +538,25 @@ final class GeminiTTSTests: XCTestCase {
         let frame = editor.convert(editor.bounds, to: window)
         XCTAssertTrue(window.bounds.inset(by: window.safeAreaInsets).contains(frame))
         XCTAssertGreaterThan(frame.width, 200)
-        capture("合成首页")
+        capture("工作台-浅色")
         host.traitOverrides.preferredContentSizeCategory = .accessibilityLarge
         try await Task.sleep(for: .milliseconds(250))
         XCTAssertGreaterThanOrEqual(editor.bounds.height, 200)
-        capture("合成首页-大字号")
-        state.selectedTab = .settings
+        capture("工作台-大字号")
         host.traitOverrides.preferredContentSizeCategory = .large
-        window.overrideUserInterfaceStyle = .dark
+        state.appearanceMode = .dark
+        try await Task.sleep(for: .milliseconds(250))
+        capture("工作台-深色")
+        XCTAssertTrue(editor.becomeFirstResponder())
+        editor.insertText("在声音里，每一段文字都有自己的呼吸。")
+        try await Task.sleep(for: .milliseconds(250))
+        editor.resignFirstResponder()
+        state.selectedTab = .settings
         try await Task.sleep(for: .milliseconds(350))
-        if state.apiKeyStore.keys.isEmpty { capture("设置-深色") }
+        capture("设置-深色")
+        state.selectedTab = .synthesize
+        try await Task.sleep(for: .milliseconds(350))
+        XCTAssertEqual(textEditor(in: host.view)?.text, "在声音里，每一段文字都有自己的呼吸。")
     }
 
     @MainActor

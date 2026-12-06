@@ -28,12 +28,15 @@ struct SettingsView: View {
                     if apiKeyStore.keys.isEmpty {
                         Label {
                             VStack(alignment: .leading, spacing: DS.Space.xs) {
-                                Text("尚未添加密钥").font(.headline)
-                                Text("添加 Gemini API Key 后即可合成语音。")
+                                Text("尚未配置 API 密钥").font(.headline)
+                                Text("合成需要密钥，试听内置音色不需要。")
                                     .font(.subheadline).foregroundStyle(.secondary)
                             }
                         } icon: {
-                            Image(systemName: "key").foregroundStyle(DS.ColorToken.accent)
+                            Image(systemName: "key.fill")
+                                .foregroundStyle(DS.ColorToken.accent)
+                                .frame(width: 32, height: 32)
+                                .background(DS.ColorToken.accentSurface, in: RoundedRectangle(cornerRadius: DS.Radius.sm))
                         }
                         .padding(.vertical, DS.Space.xs)
                     }
@@ -51,12 +54,13 @@ struct SettingsView: View {
                         } label: { Text("服务器地址").foregroundStyle(.primary) }
                     }
                 } header: {
-                    Text("API 连接")
+                    StudioPanelTitle(title: "API 连接", symbol: "antenna.radiowaves.left.and.right")
                 } footer: {
                     Text("密钥保存在本机钥匙串。合成时按顺序使用已启用的密钥，失败后尝试下一条。")
                 }
+                .listRowBackground(DS.ColorToken.surface)
 
-                Section("合成与播放") {
+                Section {
                     Toggle("自动保存到语音库", isOn: $appState.autoSaveToLibrary)
                     PlaybackRateSetting()
                     Picker("导出格式", selection: $appState.exportFormat) {
@@ -67,21 +71,27 @@ struct SettingsView: View {
                     } label: {
                         LabeledContent("语气样板", value: "\(presets.presets.count) 个")
                     }
-                }
-                Section("外观") {
+                } header: { StudioPanelTitle(title: "合成与播放", symbol: "waveform") }
+                .listRowBackground(DS.ColorToken.surface)
+                Section {
                     Picker("界面主题", selection: $appState.appearanceMode) {
                         ForEach(AppAppearanceMode.allCases) { Text($0.displayName).tag($0) }
                     }
-                }
-                Section("本机信息") {
+                } header: { StudioPanelTitle(title: "外观", symbol: "circle.lefthalf.filled") }
+                .listRowBackground(DS.ColorToken.surface)
+                Section {
                     LabeledContent("语音库", value: "\(library.items.count) 条 · \(ByteCountFormatter.string(fromByteCount: library.totalStorageBytes, countStyle: .file))")
                     LabeledContent("离线试听", value: "\(Self.sampleCount) 种音色")
                     if let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String,
                        let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String {
                         LabeledContent("应用版本", value: "\(version) (\(build))")
                     }
-                }
+                } header: { StudioPanelTitle(title: "本机信息", symbol: "internaldrive") }
+                .listRowBackground(DS.ColorToken.surface)
             }
+            .scrollContentBackground(.hidden)
+            .background(DS.ColorToken.background)
+            .textCase(nil)
             .navigationTitle("设置")
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 if appState.shouldShowMiniPlayer { MiniPlayerBar() }

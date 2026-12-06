@@ -3,7 +3,6 @@ import SwiftUI
 struct VoicePickerSheet: View {
     @Binding var selectedVoice: TTSVoice
     @EnvironmentObject private var appState: AppState
-    @EnvironmentObject private var audioPlayer: AudioPlayerManager
     @Environment(\.dismiss) private var dismiss
     @Environment(\.colorScheme) private var scheme
     @Environment(\.dynamicTypeSize) private var typeSize
@@ -46,11 +45,9 @@ struct VoicePickerSheet: View {
                     DSHairlineDivider()
 
                     ScrollView {
-                        LazyVStack(spacing: DS.Space.sm) {
-                            ForEach(filteredVoices) { voice in
-                                voiceRow(voice)
-                            }
-
+                        VStack(alignment: .leading, spacing: DS.Space.md) {
+                            Label("\(filteredVoices.count) 种音色 · 可离线试听", systemImage: "headphones")
+                                .font(.caption).foregroundStyle(DS.ColorToken.textSecondary)
                             if filteredVoices.isEmpty {
                                 ContentUnavailableView {
                                     Label("未找到匹配的音色", systemImage: "magnifyingglass")
@@ -60,6 +57,16 @@ struct VoicePickerSheet: View {
                                         selectedGender = .all
                                     }
                                 }
+                            } else {
+                                LazyVGrid(columns: [GridItem(typeSize.isAccessibilitySize ? .flexible() : .adaptive(minimum: 148), spacing: DS.Space.md)], spacing: DS.Space.md) {
+                                    ForEach(filteredVoices) { voice in
+                                        StudioVoiceTile(voice: voice, isSelected: voice == selectedVoice, showsDetails: true) {
+                                            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                                            selectedVoice = voice
+                                            dismiss()
+                                        }
+                                    }
+                                }
                             }
                         }
                         .padding(DS.Space.lg)
@@ -67,7 +74,7 @@ struct VoicePickerSheet: View {
                     .scrollDismissesKeyboard(.interactively)
                 }
             }
-            .navigationTitle("选择音色")
+            .navigationTitle("音色库")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
@@ -77,83 +84,9 @@ struct VoicePickerSheet: View {
                 }
             }
         }
-        .presentationDetents([.medium, .large])
+        .presentationDetents([.large])
         .presentationDragIndicator(.visible)
         .preferredColorScheme(appState.appearanceMode.colorScheme)
         .onDisappear { appState.stopVoicePreview() }
-    }
-
-    private func voiceRow(_ voice: TTSVoice) -> some View {
-        let isSelected = voice.name == selectedVoice.name
-        let isPlaying = audioPlayer.isPlayingVoiceSample(voice.name)
-        let isLoading = appState.loadingSampleVoiceName == voice.name
-
-        return HStack(spacing: DS.Space.md) {
-            Button {
-                UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                selectedVoice = voice
-                dismiss()
-            } label: {
-                HStack(spacing: DS.Space.md) {
-                    if !typeSize.isAccessibilitySize {
-                        ZStack {
-                            RoundedRectangle(cornerRadius: DS.Radius.sm, style: .continuous)
-                                .fill(isSelected ? DS.ColorToken.accent : DS.ColorToken.surfaceSecondary)
-                            Text(String(voice.name.prefix(1)))
-                                .font(DS.Typography.title(scheme))
-                                .foregroundStyle(isSelected ? .white : DS.ColorToken.textPrimary)
-                        }
-                        .frame(width: 40, height: 40)
-                        .accessibilityHidden(true)
-                    }
-
-                    VStack(alignment: .leading, spacing: 3) {
-                        HStack(spacing: DS.Space.xs) {
-                            Text(voice.name)
-                                .font(DS.Typography.title(scheme))
-                                .foregroundStyle(DS.ColorToken.textPrimary)
-                            if isSelected {
-                                Image(systemName: "checkmark.circle.fill")
-                                    .font(.caption).foregroundStyle(DS.ColorToken.accent)
-                                    .accessibilityHidden(true)
-                            }
-                        }
-                        Text("\(voice.styleCN) · \(voice.gender.rawValue) · 音高\(voice.pitchCN)")
-                            .font(DS.Typography.caption(scheme))
-                            .foregroundStyle(DS.ColorToken.textSecondary)
-                        Text(voice.descriptionCN)
-                            .font(.caption).foregroundStyle(.secondary)
-                    }
-                    Spacer(minLength: 0)
-                }
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .multilineTextAlignment(.leading)
-            .accessibilityAddTraits(isSelected ? .isSelected : [])
-
-            DSIconButton(
-                systemImage: isPlaying ? "stop.fill" : "play.fill",
-                accessibilityLabel: isPlaying ? "停止试听 \(voice.name)" : "试听 \(voice.name)",
-                tint: isPlaying ? .white : DS.ColorToken.accent,
-                background: isPlaying ? DS.ColorToken.accent : DS.ColorToken.accent.opacity(0.10),
-                isLoading: isLoading
-            ) {
-                appState.toggleVoiceSample(voice)
-            }
-        }
-        .padding(.horizontal, DS.Space.md)
-        .padding(.vertical, DS.Space.sm)
-        .background(
-            RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous)
-                .fill(DS.ColorToken.surface)
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous)
-                .strokeBorder(
-                    isSelected ? DS.ColorToken.accent : DS.ColorToken.hairline,
-                    lineWidth: isSelected ? 1.5 : 0.5
-                )
-        )
     }
 }

@@ -20,15 +20,15 @@ def make_id(seed: str) -> str:
 
 
 def generate_app_icon(output_path: Path, size: int = 1024) -> None:
-    """Create a crisp minimalist indigo icon with 5 clean rounded waveform bars."""
-    bg_r, bg_g, bg_b = 37, 99, 235  # #2563EB (matching AccentColor)
+    """Render the studio's violet five-bar signature."""
+    bg_r, bg_g, bg_b = 115, 81, 217
     bar_spec = [
         # (center_x_ratio, height_ratio)
         (0.24, 0.24),
-        (0.37, 0.44),
+        (0.37, 0.46),
         (0.50, 0.62),
-        (0.63, 0.44),
-        (0.76, 0.24),
+        (0.63, 0.36),
+        (0.76, 0.18),
     ]
     bar_w = int(size * 0.072)
     half_w = bar_w / 2.0

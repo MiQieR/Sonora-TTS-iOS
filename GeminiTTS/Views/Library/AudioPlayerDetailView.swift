@@ -115,7 +115,7 @@ struct AudioPlayerDetailView: View {
                                 .frame(height: 36)
                                 .background(
                                     Capsule(style: .continuous)
-                                        .fill(DS.ColorToken.accent)
+                                        .fill(DS.ColorToken.accentFill)
                                         .shadow(color: .black.opacity(scheme == .dark ? 0.45 : 0.16), radius: 10, y: 4)
                                 )
                             }
@@ -134,6 +134,7 @@ struct AudioPlayerDetailView: View {
         }
         .navigationTitle(liveItem.title)
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar(.visible, for: .navigationBar)
         .toolbar(.hidden, for: .tabBar)
         .onAppear {
             appState.activePlayerDetailCount += 1
@@ -207,18 +208,15 @@ struct AudioPlayerDetailView: View {
     private var metadataHeader: some View {
         DSCard(padding: DS.Space.md) {
             VStack(alignment: .leading, spacing: DS.Space.sm) {
-                HStack(spacing: DS.Space.sm) {
-                    DSBadge(
-                        text: liveItem.voiceName,
-                        tint: DS.ColorToken.accent,
-                        background: DS.ColorToken.accent.opacity(0.10)
-                    )
-                    DSBadge(text: liveItem.modelName)
+                HStack(spacing: DS.Space.md) {
+                    VoiceArtwork(voiceName: liveItem.voiceName)
+                        .frame(width: 48, height: 48)
+                    VStack(alignment: .leading, spacing: DS.Space.xs) {
+                        Text(liveItem.voiceName).font(.headline)
+                        Text("\(liveItem.modelName) · \(liveItem.formattedFileSize)")
+                            .font(.caption).foregroundStyle(DS.ColorToken.textSecondary)
+                    }
                     Spacer(minLength: 0)
-                    Text(liveItem.formattedFileSize)
-                        .font(DS.Typography.caption(scheme))
-                        .monospacedDigit()
-                        .foregroundStyle(DS.ColorToken.textTertiary)
                 }
 
                 HStack(spacing: DS.Space.md) {
@@ -410,7 +408,7 @@ struct AudioPlayerDetailView: View {
                         .font(.system(size: 24, weight: .semibold))
                         .foregroundStyle(.white)
                         .frame(width: 60, height: 60)
-                        .background(Circle().fill(DS.ColorToken.accent))
+                        .background(Circle().fill(DS.ColorToken.accentFill))
                 }
                 .buttonStyle(DSButtonStyle())
                 .accessibilityLabel(isPlaying ? "暂停" : "播放")
