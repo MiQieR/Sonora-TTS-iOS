@@ -1,0 +1,383 @@
+name: Build & Release Unsigned IPA
+
+on:
+  push:
+    branches:
+      - '**'
+    paths:
+      - 'GeminiTTS/Resources/Info.plist'
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: '要打包的分支、Tag 或 Commit SHA（例如 v1.0.1、main、codex/sonora-studio-ui）'
+        required: true
+        type: string
+      tag:
+        description: '发布 Tag 名称（留空则自动使用 v<版本号>）'
+        required: false
+        default: ''
+        type: string
+      prerelease:
+        description: '是否作为 Preview / Pre-release 发布'
+        required: false
+        default: 'auto'
+        type: choice
+        options:
+          - auto
+          - 'true'
+          - 'false'
+      latest:
+        description: '是否标记为 Latest Release'
+        required: false
+        default: 'auto'
+        type: choice
+        options:
+          - auto
+          - 'true'
+          - 'false'
+      release_notes:
+        description: '自定义中文 Release 说明（留空则自动根据提交记录生成）'
+        required: false
+        default: ''
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  detect:
+    name: Detect Version & Prepare Release
+    runs-on: ubuntu-latest
+    outputs:
+      should_build: ${{ steps.meta.outputs.should_build }}
+      commit_sha: ${{ steps.meta.outputs.commit_sha }}
+      version: ${{ steps.meta.outputs.version }}
+      build_number: ${{ steps.meta.outputs.build_number }}
+      tag: ${{ steps.meta.outputs.tag }}
+      title: ${{ steps.meta.outputs.title }}
+      is_prerelease: ${{ steps.meta.outputs.is_prerelease }}
+      is_latest: ${{ steps.meta.outputs.is_latest }}
+      release_notes: ${{ steps.meta.outputs.release_notes }}
+    steps:
+      - name: Checkout target ref
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event_name == 'workflow_dispatch' && inputs.ref || github.sha }}
+          fetch-depth: 0
+
+      - name: Fetch tags and default branch
+        run: |
+          git fetch --tags --force origin || true
+          git fetch origin main || true
+
+      - name: Inspect Info.plist version and generate release notes
+        id: meta
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BEFORE_SHA: ${{ github.event.before }}
+          INPUT_TAG: ${{ inputs.tag }}
+          INPUT_PRERELEASE: ${{ inputs.prerelease }}
+          INPUT_LATEST: ${{ inputs.latest }}
+          INPUT_NOTES: ${{ inputs.release_notes }}
+        run: |
+          python3 - <<'PY'
+          import os
+          import plistlib
+          import re
+          import secrets
+          import subprocess
+          from pathlib import Path
+
+          INFO_PLIST = "GeminiTTS/Resources/Info.plist"
+          ZERO_SHA = "0" * 40
+
+
+          def run_git(*args: str, check: bool = True) -> str:
+              result = subprocess.run(
+                  ["git", *args],
+                  capture_output=True,
+                  text=True,
+                  check=check,
+              )
+              return result.stdout.strip()
+
+
+          def read_plist_bytes(data: bytes) -> tuple[str, str]:
+              info = plistlib.loads(data)
+              return str(info["CFBundleShortVersionString"]), str(info["CFBundleVersion"])
+
+
+          def read_version_at(ref: str) -> str | None:
+              res = subprocess.run(
+                  ["git", "show", f"{ref}:{INFO_PLIST}"],
+                  capture_output=True,
+              )
+              if res.returncode != 0:
+                  return None
+              try:
+                  ver, _ = read_plist_bytes(res.stdout)
+                  return ver
+              except Exception:
+                  return None
+
+
+          def set_output(name: str, value: str) -> None:
+              out_file = os.environ["GITHUB_OUTPUT"]
+              delim = f"EOF_{secrets.token_hex(8)}"
+              with open(out_file, "a", encoding="utf-8") as f:
+                  f.write(f"{name}<<{delim}\n{value}\n{delim}\n")
+
+
+          commit_sha = run_git("rev-parse", "HEAD")
+          version, build_number = read_plist_bytes(Path(INFO_PLIST).read_bytes())
+
+          event_name = os.environ["EVENT_NAME"]
+          should_build = True
+
+          if event_name == "push":
+              before_sha = os.environ.get("BEFORE_SHA", "")
+              base_ref = None
+              if before_sha and before_sha != ZERO_SHA:
+                  check_before = subprocess.run(
+                      ["git", "cat-file", "-e", f"{before_sha}^{{commit}}"],
+                      capture_output=True,
+                  )
+                  if check_before.returncode == 0:
+                      base_ref = before_sha
+
+              if base_ref is None:
+                  # 新推送分支：优先对比与 origin/main 的分叉点，否则对比父提交
+                  mb = subprocess.run(
+                      ["git", "merge-base", "HEAD", "origin/main"],
+                      capture_output=True,
+                      text=True,
+                  )
+                  if mb.returncode == 0 and mb.stdout.strip() and mb.stdout.strip() != commit_sha:
+                      base_ref = mb.stdout.strip()
+                  else:
+                      parent = subprocess.run(
+                          ["git", "rev-parse", "HEAD~1"],
+                          capture_output=True,
+                          text=True,
+                      )
+                      if parent.returncode == 0 and parent.stdout.strip():
+                          base_ref = parent.stdout.strip()
+
+              prev_version = read_version_at(base_ref) if base_ref else None
+              print(f"Detected push version check: prev={prev_version!r} -> curr={version!r} (base={base_ref})")
+              if prev_version == version:
+                  should_build = False
+                  print("Version unchanged; skipping IPA build.")
+
+          tag = os.environ.get("INPUT_TAG", "").strip() or f"v{version}"
+
+          input_prerelease = os.environ.get("INPUT_PRERELEASE", "auto").strip() or "auto"
+          if input_prerelease == "true":
+              is_prerelease = True
+          elif input_prerelease == "false":
+              is_prerelease = False
+          else:
+              is_prerelease = "-" in version or any(
+                  k in version.lower() for k in ("rc", "beta", "alpha", "preview")
+              )
+
+          input_latest = os.environ.get("INPUT_LATEST", "auto").strip() or "auto"
+          if input_latest == "true":
+              is_latest = not is_prerelease
+          elif input_latest == "false":
+              is_latest = False
+          else:
+              is_latest = not is_prerelease
+
+          title = f"Gemini TTS {tag} (Preview)" if is_prerelease else f"Gemini TTS {tag}"
+
+          custom_notes = os.environ.get("INPUT_NOTES", "").strip()
+          if custom_notes:
+              notes_body = custom_notes
+          else:
+              # 自动查找上一个已合并的版本 Tag，汇总期间的 Add / Fix / Improve 提交
+              tags_raw = run_git("tag", "--merged", "HEAD", "--sort=-v:refname", check=False)
+              prev_tag = None
+              for t in tags_raw.splitlines():
+                  t = t.strip()
+                  if not t or t == tag:
+                      continue
+                  if re.match(r"^v\d+\.\d+", t):
+                      prev_tag = t
+                      break
+
+              log_range = f"{prev_tag}..HEAD" if prev_tag else "HEAD"
+              subjects = run_git("log", "--no-merges", "--pretty=format:%s", log_range, check=False).splitlines()
+
+              added: list[str] = []
+              fixed: list[str] = []
+              improved: list[str] = []
+
+              cc_pattern = re.compile(r"^(?P<type>[a-zA-Z]+)(?:\([^)]*\))?!?:\s*(?P<desc>.+)$")
+              for subj in subjects:
+                  subj = subj.strip()
+                  if not subj:
+                      continue
+                  m = cc_pattern.match(subj)
+                  if m:
+                      ctype = m.group("type").lower()
+                      desc = m.group("desc").strip()
+                      if ctype in ("feat", "add"):
+                          added.append(desc)
+                      elif ctype == "fix":
+                          fixed.append(desc)
+                      elif ctype in ("style", "refactor", "perf", "docs", "test"):
+                          improved.append(desc)
+                      elif ctype == "chore":
+                          if "升级版本" not in desc and "合并远程仓库" not in desc:
+                              improved.append(desc)
+                  else:
+                      improved.append(subj)
+
+              lines: list[str] = []
+              if is_prerelease:
+                  lines.append(f"> ⚠️ **Preview 预览版本**：本版本为测试预览版（`{version}`，Build `{build_number}`），供提前体验与反馈。")
+                  lines.append("")
+
+              lines.append(f"## 更新内容（{tag} · Build {build_number}）")
+              lines.append("")
+
+              if added:
+                  lines.append("### ✨ 新增 (Add)")
+                  for item in added:
+                      lines.append(f"- {item}")
+                  lines.append("")
+              if fixed:
+                  lines.append("### 🐛 修复 (Fix)")
+                  for item in fixed:
+                      lines.append(f"- {item}")
+                  lines.append("")
+              if improved:
+                  lines.append("### 🛠 优化与调整 (Improve)")
+                  for item in improved:
+                      lines.append(f"- {item}")
+                  lines.append("")
+              if not (added or fixed or improved):
+                  lines.append(f"- 版本号更新至 `{version}`（Build `{build_number}`）。")
+                  lines.append("")
+
+              lines.append("### 📦 安装说明")
+              lines.append(f"- 附件为 **未签名（Unsigned）arm64 Release IPA**：`GeminiTTS-{tag}-unsigned.ipa`。")
+              lines.append("- 支持通过 TrollStore、AltStore、SideStore、Sideloadly 等工具自签名或直接安装至 iOS 17.0+ 设备。")
+              notes_body = "\n".join(lines)
+
+          set_output("should_build", "true" if should_build else "false")
+          set_output("commit_sha", commit_sha)
+          set_output("version", version)
+          set_output("build_number", build_number)
+          set_output("tag", tag)
+          set_output("title", title)
+          set_output("is_prerelease", "true" if is_prerelease else "false")
+          set_output("is_latest", "true" if is_latest else "false")
+          set_output("release_notes", notes_body)
+
+          print(f"should_build={should_build}, tag={tag}, version={version}, build={build_number}, prerelease={is_prerelease}, latest={is_latest}")
+          PY
+
+  build-and-release:
+    name: Build Unsigned IPA & Publish Release
+    needs: detect
+    if: needs.detect.outputs.should_build == 'true'
+    runs-on: macos-latest
+    steps:
+      - name: Checkout exact commit
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.detect.outputs.commit_sha }}
+          fetch-depth: 0
+
+      - name: Print Xcode environment
+        run: |
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-version
+
+      - name: Build unsigned IPA
+        run: |
+          chmod +x scripts/build_unsigned_ipa.sh
+          ./scripts/build_unsigned_ipa.sh
+
+      - name: Prepare versioned IPA and checksum
+        id: package
+        env:
+          TAG: ${{ needs.detect.outputs.tag }}
+          RELEASE_NOTES: ${{ needs.detect.outputs.release_notes }}
+        run: |
+          export IPA_NAME="GeminiTTS-${TAG}-unsigned.ipa"
+          IPA_PATH="dist/${IPA_NAME}"
+          cp dist/GeminiTTS-unsigned.ipa "$IPA_PATH"
+          export SHA256="$(shasum -a 256 "$IPA_PATH" | awk '{print $1}')"
+          export SIZE="$(ls -lh "$IPA_PATH" | awk '{print $5}')"
+          echo "ipa_name=${IPA_NAME}" >> "$GITHUB_OUTPUT"
+          echo "ipa_path=${IPA_PATH}" >> "$GITHUB_OUTPUT"
+
+          python3 - <<'PY'
+          import os
+          from pathlib import Path
+
+          notes = os.environ["RELEASE_NOTES"].rstrip()
+          ipa_name = os.environ["IPA_NAME"]
+          sha256 = os.environ["SHA256"]
+          size = os.environ["SIZE"]
+
+          checksum_block = (
+              f"\n\n### 🔐 文件校验\n"
+              f"- 文件名：`{ipa_name}`（{size}）\n"
+              f"- SHA-256：`{sha256}`\n"
+          )
+          Path("release_notes.md").write_text(notes + checksum_block, encoding="utf-8")
+          PY
+
+      - name: Upload IPA artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: GeminiTTS-${{ needs.detect.outputs.tag }}-unsigned-ipa
+          path: ${{ steps.package.outputs.ipa_path }}
+          retention-days: 30
+
+      - name: Create or update GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.detect.outputs.tag }}
+          TITLE: ${{ needs.detect.outputs.title }}
+          COMMIT_SHA: ${{ needs.detect.outputs.commit_sha }}
+          IS_PRERELEASE: ${{ needs.detect.outputs.is_prerelease }}
+          IS_LATEST: ${{ needs.detect.outputs.is_latest }}
+          IPA_PATH: ${{ steps.package.outputs.ipa_path }}
+        run: |
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "Release ${TAG} already exists; updating notes and asset..."
+            EDIT_ARGS=(--title "$TITLE" --notes-file release_notes.md)
+            if [ "$IS_PRERELEASE" = "true" ]; then
+              EDIT_ARGS+=(--prerelease)
+            else
+              EDIT_ARGS+=(--prerelease=false)
+              if [ "$IS_LATEST" = "true" ]; then
+                EDIT_ARGS+=(--latest)
+              else
+                EDIT_ARGS+=(--latest=false)
+              fi
+            fi
+            gh release edit "$TAG" "${EDIT_ARGS[@]}"
+            gh release upload "$TAG" "$IPA_PATH" --clobber
+          else
+            echo "Creating new Release ${TAG}..."
+            CREATE_ARGS=(--title "$TITLE" --notes-file release_notes.md)
+            if [ -z "$(git ls-remote --tags origin "refs/tags/${TAG}")" ]; then
+              CREATE_ARGS+=(--target "$COMMIT_SHA")
+            fi
+            if [ "$IS_PRERELEASE" = "true" ]; then
+              CREATE_ARGS+=(--prerelease)
+            else
+              if [ "$IS_LATEST" = "true" ]; then
+                CREATE_ARGS+=(--latest)
+              else
+                CREATE_ARGS+=(--latest=false)
+              fi
+            fi
+            gh release create "$TAG" "$IPA_PATH" "${CREATE_ARGS[@]}"
+          fi
