@@ -164,6 +164,17 @@ jobs:
                           base_ref = parent.stdout.strip()
 
               prev_version = read_version_at(base_ref) if base_ref else None
+              if prev_version is None:
+                  # 首次推送仓库历史到仅含 LICENSE 的远程分支时，回退对比父提交避免误触发旧版本打包
+                  parent = subprocess.run(
+                      ["git", "rev-parse", "HEAD~1"],
+                      capture_output=True,
+                      text=True,
+                  )
+                  if parent.returncode == 0 and parent.stdout.strip():
+                      base_ref = parent.stdout.strip()
+                      prev_version = read_version_at(base_ref)
+
               print(f"Detected push version check: prev={prev_version!r} -> curr={version!r} (base={base_ref})")
               if prev_version == version:
                   should_build = False
