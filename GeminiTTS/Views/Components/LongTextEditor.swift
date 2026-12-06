@@ -89,9 +89,9 @@ final class LongTextEditorController: ObservableObject {
 
         let needsTrailingSpace: Bool = {
             let afterPos = range.location + range.length
-            guard afterPos < text.length else { return false }
+            guard afterPos < text.length else { return true }
             let nextChar = text.substring(with: NSRange(location: afterPos, length: 1))
-            return nextChar != " " && nextChar != "\n" && nextChar != "\t"
+            return nextChar != " " && nextChar != "\t"
         }()
 
         var output = tag

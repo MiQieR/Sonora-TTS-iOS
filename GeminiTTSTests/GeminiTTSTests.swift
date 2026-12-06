@@ -274,9 +274,25 @@ final class GeminiTTSTests: XCTestCase {
         XCTAssertEqual(result.text, "今天天气真好 <short pause> 我们去散步吧")
         XCTAssertEqual(result.cursorLocation, 6 + (" <short pause> " as NSString).length)
 
-        // 在选中文本上替换插入
+        // 在空文本中插入时，> 后应自带一个空格
+        let emptyInserted = LongTextEditorController.insertingInlineTag("<short pause>", into: "", at: NSRange(location: 0, length: 0))
+        XCTAssertEqual(emptyInserted.text, "<short pause> ")
+        XCTAssertEqual(emptyInserted.cursorLocation, ("<short pause> " as NSString).length)
+
+        // 在文末插入时，> 后应自带一个空格，方便继续输入后续文本
+        let appended = LongTextEditorController.insertingInlineTag("<short pause>", into: "你好世界", at: NSRange(location: 4, length: 0))
+        XCTAssertEqual(appended.text, "你好世界 <short pause> ")
+        XCTAssertEqual(appended.cursorLocation, 4 + (" <short pause> " as NSString).length)
+
+        // 在换行前插入时，> 后也应自带空格；若后方已有空格则不重复追加
+        let beforeNewline = LongTextEditorController.insertingInlineTag("<short pause>", into: "第一句\n第二句", at: NSRange(location: 3, length: 0))
+        XCTAssertEqual(beforeNewline.text, "第一句 <short pause> \n第二句")
+        let beforeSpace = LongTextEditorController.insertingInlineTag("<short pause>", into: "你好 世界", at: NSRange(location: 2, length: 0))
+        XCTAssertEqual(beforeSpace.text, "你好 <short pause> 世界")
+
+        // 在选中文本上替换插入（替换到文末时 > 后也应带空格）
         let replaced = LongTextEditorController.insertingInlineTag("<laugh>", into: "你好世界", at: NSRange(location: 2, length: 2))
-        XCTAssertEqual(replaced.text, "你好 <laugh>")
+        XCTAssertEqual(replaced.text, "你好 <laugh> ")
     }
 
     func testBatchExportDeduplicatesIdenticalTitles() async throws {
