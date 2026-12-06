@@ -57,6 +57,7 @@ struct LibraryView: View {
                         DSHairlineDivider()
                         listContent
                     }
+                    .frame(maxWidth: 760)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
             }
@@ -283,14 +284,23 @@ struct LibraryView: View {
                         .foregroundStyle(isSelected ? DS.ColorToken.accent : DS.ColorToken.textTertiary)
                         .frame(width: DS.Touch.minTarget, height: DS.Touch.minTarget)
                 } else {
-                    DSIconButton(
-                        systemImage: isPlaying ? "pause.fill" : "play.fill",
-                        accessibilityLabel: isPlaying ? "暂停 \(item.title)" : "播放 \(item.title)",
-                        tint: isPlaying ? .white : DS.ColorToken.accent,
-                        background: isPlaying ? DS.ColorToken.accent : DS.ColorToken.accent.opacity(0.10)
-                    ) {
+                    Button {
                         appState.togglePlayLibraryItem(item)
+                    } label: {
+                        VoiceArtwork(voiceName: item.voiceName)
+                            .frame(width: 52, height: 52)
+                            .overlay(alignment: .bottomTrailing) {
+                                Image(systemName: isPlaying ? "pause.fill" : "play.fill")
+                                    .font(.caption2.bold())
+                                    .foregroundStyle(.white)
+                                    .frame(width: 22, height: 22)
+                                    .background(DS.ColorToken.accentFill, in: Circle())
+                                    .overlay { Circle().strokeBorder(.white, lineWidth: 1) }
+                            }
+                            .contentShape(Rectangle())
                     }
+                    .buttonStyle(DSButtonStyle())
+                    .accessibilityLabel(isPlaying ? "暂停 \(item.title)" : "播放 \(item.title)")
                 }
 
                 if isSelecting {
@@ -485,39 +495,35 @@ struct LibraryView: View {
     }
 
     private var emptyStateView: some View {
-        VStack(spacing: DS.Space.lg) {
-            Spacer()
-            Image(systemName: "waveform.circle")
-                .font(.system(size: 48, weight: .light))
-                .foregroundStyle(DS.ColorToken.textTertiary)
-
-            VStack(spacing: DS.Space.xs) {
-                Text("语音库为空")
-                    .font(DS.Typography.title(scheme))
-                    .foregroundStyle(DS.ColorToken.textPrimary)
-                Text("生成并保存的语音与原文将展示在这里")
-                    .font(DS.Typography.body(scheme))
-                    .foregroundStyle(DS.ColorToken.textSecondary)
+        ScrollView {
+            VStack(spacing: DS.Space.lg) {
+                HStack(spacing: -14) {
+                    VoiceArtwork(voiceName: "Puck").rotationEffect(.degrees(-12))
+                    VoiceArtwork(voiceName: "Kore").zIndex(1)
+                    VoiceArtwork(voiceName: "Zephyr").rotationEffect(.degrees(12))
+                }
+                .frame(height: 60)
+                .accessibilityHidden(true)
+                VStack(spacing: DS.Space.sm) {
+                    Text("还没有保存的语音").font(.title3.bold())
+                    Text("在工作台生成并保存语音，就能在这里重听、阅读原文或导出。")
+                        .font(.subheadline).foregroundStyle(DS.ColorToken.textSecondary)
+                }
+                Button { appState.selectedTab = .synthesize } label: {
+                    Label("前往工作台", systemImage: "waveform")
+                        .font(.subheadline.weight(.semibold))
+                        .padding(.horizontal, DS.Space.xl)
+                        .frame(minHeight: DS.Touch.minTarget)
+                        .foregroundStyle(.white)
+                        .background(DS.ColorToken.accentFill, in: RoundedRectangle(cornerRadius: DS.Radius.md))
+                }
+                .buttonStyle(DSButtonStyle())
             }
-
-            Button {
-                appState.selectedTab = .synthesize
-            } label: {
-                Text("去合成语音")
-                    .font(DS.Typography.body(scheme))
-                    .fontWeight(.semibold)
-                    .foregroundStyle(.white)
-                    .padding(.horizontal, DS.Space.xl)
-                    .frame(height: 46)
-                    .background(
-                        RoundedRectangle(cornerRadius: DS.Radius.md, style: .continuous)
-                            .fill(DS.ColorToken.accent)
-                    )
-            }
-            .buttonStyle(DSButtonStyle())
-            Spacer()
+            .multilineTextAlignment(.center)
+            .frame(maxWidth: 360)
+            .padding(DS.Space.xl)
+            .frame(maxWidth: .infinity)
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .padding(DS.Space.xl)
+        .defaultScrollAnchor(.center)
     }
 }

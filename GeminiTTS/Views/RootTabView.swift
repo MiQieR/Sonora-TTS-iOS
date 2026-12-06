@@ -6,7 +6,7 @@ struct RootTabView: View {
     var body: some View {
         TabView(selection: $appState.selectedTab) {
             SynthesizeView()
-                .tabItem { Label("合成", systemImage: "waveform") }
+                .tabItem { Label("工作台", systemImage: "waveform") }
                 .tag(AppTab.synthesize)
             LibraryView()
                 .tabItem { Label("语音库", systemImage: "music.note.list") }

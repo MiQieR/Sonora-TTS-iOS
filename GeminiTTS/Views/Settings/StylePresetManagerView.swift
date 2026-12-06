@@ -53,7 +53,7 @@ struct StylePresetManagerView: View {
                                         .frame(height: 44)
                                         .background(
                                             RoundedRectangle(cornerRadius: DS.Radius.sm, style: .continuous)
-                                                .fill(DS.ColorToken.accent)
+                                                .fill(DS.ColorToken.accentFill)
                                         )
                                 }
                                 .buttonStyle(DSButtonStyle())

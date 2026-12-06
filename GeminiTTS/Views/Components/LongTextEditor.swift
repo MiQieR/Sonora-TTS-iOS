@@ -400,7 +400,7 @@ final class KeyboardTagAccessoryView: UIInputView {
         // 右侧「完成」按钮（最小 44pt 触控热区）
         var doneConfig = UIButton.Configuration.filled()
         doneConfig.title = "完成"
-        doneConfig.baseBackgroundColor = UIColor(DS.ColorToken.accent)
+        doneConfig.baseBackgroundColor = UIColor(DS.ColorToken.accentFill)
         doneConfig.baseForegroundColor = .white
         doneConfig.cornerStyle = .medium
         doneConfig.contentInsets = NSDirectionalEdgeInsets(top: 6, leading: 12, bottom: 6, trailing: 12)

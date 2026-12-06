@@ -20,15 +20,15 @@ def make_id(seed: str) -> str:
 
 
 def generate_app_icon(output_path: Path, size: int = 1024) -> None:
-    """Create a crisp minimalist indigo icon with 5 clean rounded waveform bars."""
-    bg_r, bg_g, bg_b = 37, 99, 235  # #2563EB (matching AccentColor)
+    """Render the studio's violet five-bar signature."""
+    bg_r, bg_g, bg_b = 115, 81, 217
     bar_spec = [
         # (center_x_ratio, height_ratio)
         (0.24, 0.24),
-        (0.37, 0.44),
+        (0.37, 0.46),
         (0.50, 0.62),
-        (0.63, 0.44),
-        (0.76, 0.24),
+        (0.63, 0.36),
+        (0.76, 0.18),
     ]
     bar_w = int(size * 0.072)
     half_w = bar_w / 2.0
@@ -407,14 +407,14 @@ def build_pbxproj() -> str:
     app_common_settings = f"""\
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
-				CURRENT_PROJECT_VERSION = 5;
+				CURRENT_PROJECT_VERSION = 6;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = "{info_plist_rel}";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.0.4;
+				MARKETING_VERSION = "1.0.5-rc";
 				PRODUCT_BUNDLE_IDENTIFIER = "{BUNDLE_ID}";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";

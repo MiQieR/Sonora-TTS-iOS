@@ -23,45 +23,13 @@ struct SynthesizeView: View {
 
     var body: some View {
         NavigationStack {
-            ScrollViewReader { proxy in
-                ScrollView {
-                    VStack(alignment: .leading, spacing: DS.Space.lg) {
-                        editorCard
-                        voiceCard
-                        styleCard
-                        if let error = viewModel.errorMessage {
-                            DSCard {
-                                VStack(alignment: .leading, spacing: DS.Space.sm) {
-                                    Label("未能生成语音", systemImage: "exclamationmark.triangle")
-                                        .font(.headline)
-                                        .foregroundStyle(DS.ColorToken.danger)
-                                    Text(error).font(.subheadline).textSelection(.enabled)
-                                }
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                            }
-                            .id("error")
-                        }
-                        if let draft = viewModel.latestDraft {
-                            DraftResultCard(draft: draft, viewModel: viewModel) { playerItem = $0 }
-                                .id("result")
-                        }
-                    }
-                    .padding(DS.Space.lg)
-                    .frame(maxWidth: 720)
-                    .frame(maxWidth: .infinity)
-                }
-                .scrollDismissesKeyboard(.interactively)
-                .onChange(of: viewModel.latestDraft?.id) {
-                    withAnimation(reduceMotion ? nil : DS.Motion.quick) { proxy.scrollTo("result", anchor: .bottom) }
-                }
-                .onChange(of: viewModel.errorMessage) {
-                    if viewModel.errorMessage != nil {
-                        withAnimation(reduceMotion ? nil : DS.Motion.quick) { proxy.scrollTo("error", anchor: .center) }
-                    }
-                }
+            GeometryReader { geometry in
+                workspace(wide: geometry.size.width >= 760 && !typeSize.isAccessibilitySize)
             }
             .background(DS.ColorToken.background)
-            .navigationTitle("语音合成")
+            .navigationTitle("工作台")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar(.hidden, for: .navigationBar)
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 if !editorFocused && !styleFocused { actionBar }
             }
@@ -97,6 +65,61 @@ struct SynthesizeView: View {
         }
     }
 
+    private func workspace(wide: Bool) -> some View {
+        let panels = wide ? AnyLayout(HStackLayout(alignment: .top, spacing: DS.Space.lg))
+                          : AnyLayout(VStackLayout(spacing: DS.Space.md))
+        let enabled = apiKeyStore.hasEnabledKey
+        return ScrollViewReader { proxy in
+            ScrollView {
+                VStack(alignment: .leading, spacing: DS.Space.md) {
+                    StudioMasthead(keyStatus: enabled ? "密钥已启用" : (apiKeyStore.keys.isEmpty ? "未配置密钥" : "密钥未启用"),
+                                   hasEnabledKey: enabled) { appState.selectedTab = .settings }
+                    StudioHero(modelName: viewModel.selectedModel.displayName)
+                    panels {
+                        editorCard.id("editor")
+                        voiceCard
+                    }
+                    if let error = viewModel.errorMessage {
+                        DSCard {
+                            VStack(alignment: .leading, spacing: DS.Space.sm) {
+                                Label("未能生成语音", systemImage: "exclamationmark.triangle")
+                                    .font(.headline).foregroundStyle(DS.ColorToken.danger)
+                                Text(error).font(.subheadline).textSelection(.enabled)
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                        .id("error")
+                    }
+                    if let draft = viewModel.latestDraft {
+                        DraftResultCard(draft: draft, viewModel: viewModel) { playerItem = $0 }
+                            .id("result")
+                    }
+                    featuredVoices
+                }
+                .padding(.horizontal, DS.Space.lg)
+                .padding(.top, DS.Space.sm)
+                .padding(.bottom, DS.Space.lg)
+                .frame(maxWidth: 1000)
+                .frame(maxWidth: .infinity)
+            }
+            .scrollDismissesKeyboard(.interactively)
+            .onChange(of: editorFocused) {
+                if editorFocused { withAnimation(reduceMotion ? nil : DS.Motion.quick) { proxy.scrollTo("editor", anchor: .top) } }
+            }
+            .onChange(of: styleFocused) {
+                if styleFocused { withAnimation(reduceMotion ? nil : DS.Motion.quick) { proxy.scrollTo("style", anchor: .center) } }
+            }
+            .onChange(of: viewModel.latestDraft?.id) {
+                withAnimation(reduceMotion ? nil : DS.Motion.quick) { proxy.scrollTo("result", anchor: .bottom) }
+            }
+            .onChange(of: viewModel.errorMessage) {
+                if viewModel.errorMessage != nil {
+                    withAnimation(reduceMotion ? nil : DS.Motion.quick) { proxy.scrollTo("error", anchor: .center) }
+                }
+            }
+        }
+    }
+
     private func open(_ option: OptionsSheet) {
         editor.dismissKeyboard()
         styleFocused = false
@@ -107,7 +130,7 @@ struct SynthesizeView: View {
         DSCard {
             VStack(alignment: .leading, spacing: DS.Space.sm) {
                 HStack(spacing: DS.Space.sm) {
-                    Text("朗读文本").font(.headline).accessibilityAddTraits(.isHeader)
+                    StudioPanelTitle(title: "文本编辑器", symbol: "square.and.pencil")
                     Spacer()
                     PasteButton(payloadType: String.self) { values in
                         if let text = values.first {
@@ -115,6 +138,7 @@ struct SynthesizeView: View {
                         }
                     }
                     .labelStyle(.iconOnly)
+                    .buttonStyle(.borderless)
                     .buttonBorderShape(.roundedRectangle)
                     .accessibilityLabel("粘贴文本")
                     .frame(minWidth: 44, minHeight: 44)
@@ -139,25 +163,40 @@ struct SynthesizeView: View {
                     }
                     .accessibilityLabel("文本操作")
                 }
-                LongTextEditor(
-                    text: $viewModel.inputText, isFocused: $editorFocused,
-                    placeholder: "输入或粘贴要朗读的文字…",
-                    showInlineTags: viewModel.selectedModel.isGemini38, inlineTags: InlineSpeechTag.gemini38Tags,
-                    appearanceMode: appState.appearanceMode, controller: editor
-                )
-                .frame(height: typeSize.isAccessibilitySize ? 240 : 168)
-                DSHairlineDivider()
-                HStack {
-                    Text("\(viewModel.trimmedCharacterCount) 字").monospacedDigit()
-                    Spacer()
-                    let chunks = viewModel.estimatedChunkCount
-                    if chunks > 1 {
-                        Label("将分 \(chunks) 段合成", systemImage: "text.line.first.and.arrowtriangle.forward")
+                VStack(spacing: 0) {
+                    LongTextEditor(
+                        text: $viewModel.inputText, isFocused: $editorFocused,
+                        placeholder: "输入或粘贴要朗读的文字…",
+                        showInlineTags: viewModel.selectedModel.isGemini38, inlineTags: InlineSpeechTag.gemini38Tags,
+                        appearanceMode: appState.appearanceMode, controller: editor
+                    )
+                    .frame(height: typeSize.isAccessibilitySize ? 240 : 112)
+                    .padding(.horizontal, DS.Space.xs)
+                    HStack {
+                        Text("\(viewModel.trimmedCharacterCount) 字").monospacedDigit()
+                        Spacer(minLength: DS.Space.sm)
+                        if viewModel.inputText.isEmpty && !editorFocused {
+                            Button {
+                                editor.insertText("清晨的第一缕阳光，落在还未翻开的书页上。推开窗，街道正从薄雾中慢慢醒来，远处传来一阵轻轻的鸟鸣。",
+                                                  fallbackText: $viewModel.inputText)
+                            } label: {
+                                Label("载入示例", systemImage: "doc.text").frame(minHeight: DS.Touch.minTarget)
+                            }
+                        } else if viewModel.estimatedChunkCount > 1 {
+                            Text("将分 \(viewModel.estimatedChunkCount) 段合成")
+                        }
                     }
+                    .font(.caption)
+                    .foregroundStyle(DS.ColorToken.textSecondary)
+                    .padding(.horizontal, DS.Space.md)
+                    .frame(minHeight: DS.Touch.minTarget)
                 }
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .padding(.top, DS.Space.xs)
+                .background(DS.ColorToken.surfaceSecondary, in: RoundedRectangle(cornerRadius: DS.Radius.sm))
+                .overlay {
+                    RoundedRectangle(cornerRadius: DS.Radius.sm)
+                        .strokeBorder(editorFocused ? DS.ColorToken.accent : DS.ColorToken.hairline, lineWidth: editorFocused ? 1 : 0.5)
+                        .allowsHitTesting(false)
+                }
             }
         }
     }
@@ -165,15 +204,12 @@ struct SynthesizeView: View {
     private var voiceCard: some View {
         DSCard {
             VStack(alignment: .leading, spacing: DS.Space.md) {
-                Text("声音设置").font(.headline).accessibilityAddTraits(.isHeader)
+                StudioPanelTitle(title: "合成设置", symbol: "slider.horizontal.3")
                 HStack(spacing: DS.Space.sm) {
                     Button { open(.voice) } label: {
                         HStack(spacing: DS.Space.md) {
-                            Image(systemName: "waveform")
-                                .font(.title2.weight(.medium))
-                                .foregroundStyle(DS.ColorToken.accent)
-                                .frame(width: 48, height: 48)
-                                .background(DS.ColorToken.accent.opacity(0.12), in: RoundedRectangle(cornerRadius: DS.Radius.md))
+                            VoiceArtwork(voiceName: viewModel.selectedVoice.name)
+                                .frame(width: 44, height: 44)
                             VStack(alignment: .leading, spacing: DS.Space.xs) {
                                 Text(viewModel.selectedVoice.name).font(.headline)
                                 Text("\(viewModel.selectedVoice.styleCN) · \(viewModel.selectedVoice.gender.rawValue)")
@@ -186,13 +222,18 @@ struct SynthesizeView: View {
                     }
                     .buttonStyle(.plain)
                     .accessibilityHint("选择音色")
-                    VoicePreviewButton(voice: viewModel.selectedVoice)
+                    .accessibilityIdentifier("studio.voicePicker")
+                    VoicePreviewButton(voice: viewModel.selectedVoice, showsTitle: !typeSize.isAccessibilitySize)
                 }
+                .padding(DS.Space.sm)
+                .background(DS.ColorToken.accentSurface, in: RoundedRectangle(cornerRadius: DS.Radius.md))
                 let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout()) : AnyLayout(HStackLayout(spacing: DS.Space.sm))
                 layout {
-                    optionTile("模型", value: viewModel.selectedModel.shortName, option: .model)
-                    optionTile("语言", value: viewModel.effectiveLanguageLabel, option: .language)
+                    optionTile("语音模型", value: viewModel.selectedModel.shortName, option: .model)
+                    optionTile("输出语言", value: viewModel.effectiveLanguageLabel, option: .language)
                 }
+                DSHairlineDivider()
+                styleOptions
             }
         }
     }
@@ -214,37 +255,41 @@ struct SynthesizeView: View {
         .buttonStyle(.plain)
     }
 
-    private var styleCard: some View {
-        DSCard {
-            DisclosureGroup(isExpanded: $showStyle) {
-                VStack(alignment: .leading, spacing: DS.Space.sm) {
-                    TextField("描述语速、情绪或朗读方式", text: $viewModel.styleInstruction, axis: .vertical)
-                        .textFieldStyle(.roundedBorder)
-                        .focused($styleFocused)
-                        .lineLimit(1...4)
-                        .accessibilityLabel("语气描述")
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        HStack {
-                            ForEach(stylePresetStore.presets) { preset in
-                                let active = viewModel.isStylePresetActive(preset)
-                                Button(preset.name) { viewModel.toggleStylePreset(preset) }
-                                    .buttonStyle(.bordered)
-                                    .tint(active ? DS.ColorToken.accent : DS.ColorToken.textSecondary)
-                                    .accessibilityAddTraits(active ? .isSelected : [])
+    private var styleOptions: some View {
+        DisclosureGroup(isExpanded: $showStyle) {
+            VStack(alignment: .leading, spacing: DS.Space.sm) {
+                TextField("描述语速、情绪或朗读方式", text: $viewModel.styleInstruction, axis: .vertical)
+                    .textFieldStyle(.roundedBorder)
+                    .focused($styleFocused)
+                    .lineLimit(1...4)
+                    .accessibilityLabel("语气描述")
+                    .id("style")
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack {
+                        ForEach(stylePresetStore.presets) { preset in
+                            let active = viewModel.isStylePresetActive(preset)
+                            Button { viewModel.toggleStylePreset(preset) } label: {
+                                Text(preset.name).padding(.horizontal, DS.Space.md)
+                                    .frame(minHeight: DS.Touch.minTarget)
+                                    .background(active ? DS.ColorToken.accentSurface : DS.ColorToken.surfaceSecondary, in: Capsule())
                             }
+                            .buttonStyle(.plain)
+                            .foregroundStyle(active ? DS.ColorToken.accent : DS.ColorToken.textSecondary)
+                            .accessibilityAddTraits(active ? .isSelected : [])
                         }
                     }
-                    Button("管理语气样板") { open(.presets) }.frame(minHeight: 44)
                 }
-                .font(.subheadline)
-                .padding(.top, DS.Space.sm)
-            } label: {
-                VStack(alignment: .leading, spacing: DS.Space.xs) {
-                    Text("语气与表达").font(.headline)
-                    Text(viewModel.styleInstruction.isEmpty ? "使用默认语气" : viewModel.styleInstruction)
-                        .font(.caption).foregroundStyle(.secondary).lineLimit(2)
-                }
+                Button("管理语气样板") { open(.presets) }.frame(minHeight: DS.Touch.minTarget)
             }
+            .font(.subheadline)
+            .padding(.top, DS.Space.sm)
+        } label: {
+            VStack(alignment: .leading, spacing: DS.Space.xs) {
+                Text("语气与表达").font(.subheadline.weight(.medium))
+                Text(viewModel.styleInstruction.isEmpty ? "使用默认语气" : viewModel.styleInstruction)
+                    .font(.caption).foregroundStyle(.secondary).lineLimit(2)
+            }
+            .frame(minHeight: DS.Touch.minTarget, alignment: .leading)
         }
         .toolbar {
             if styleFocused {
@@ -256,12 +301,35 @@ struct SynthesizeView: View {
         }
     }
 
+    private var featuredVoices: some View {
+        VStack(alignment: .leading, spacing: DS.Space.sm) {
+            HStack {
+                Text("精选音色").font(.title3.bold()).accessibilityAddTraits(.isHeader)
+                Spacer()
+                Button { open(.voice) } label: {
+                    HStack(spacing: DS.Space.xs) {
+                        Text("全部 \(TTSVoice.allVoices.count) 种")
+                        Image(systemName: "chevron.forward").font(.caption)
+                    }
+                    .font(.subheadline).frame(minHeight: DS.Touch.minTarget)
+                }
+            }
+            LazyVGrid(columns: [GridItem(typeSize.isAccessibilitySize ? .flexible() : .adaptive(minimum: 148), spacing: DS.Space.md)], spacing: DS.Space.md) {
+                ForEach(TTSVoice.allVoices.prefix(4)) { voice in
+                    StudioVoiceTile(voice: voice, isSelected: voice == viewModel.selectedVoice) {
+                        appState.stopVoicePreview()
+                        viewModel.selectedVoice = voice
+                    }
+                }
+            }
+            Label("内置音色可离线试听，不消耗 API 额度。", systemImage: "headphones")
+                .font(.caption).foregroundStyle(DS.ColorToken.textSecondary)
+        }
+    }
+
     private var actionBar: some View {
         let needsKey = !apiKeyStore.hasEnabledKey && !viewModel.isGenerating
         return VStack(spacing: DS.Space.xs) {
-            if needsKey {
-                Text("合成需要 API 密钥，试听音色无需密钥。").font(.caption).foregroundStyle(.secondary)
-            }
             HStack {
                 if viewModel.isGenerating {
                     Button("取消", role: .cancel) { viewModel.cancelGeneration() }
@@ -283,22 +351,7 @@ struct SynthesizeView: View {
         .frame(maxWidth: 720)
         .frame(maxWidth: .infinity)
         .background(DS.ColorToken.background)
-    }
-}
-
-private struct VoicePreviewButton: View {
-    let voice: TTSVoice
-    @EnvironmentObject private var appState: AppState
-    @EnvironmentObject private var player: AudioPlayerManager
-
-    var body: some View {
-        let playing = player.isPlayingVoiceSample(voice.name)
-        Button { appState.toggleVoiceSample(voice) } label: {
-            Label(playing ? "停止" : "试听", systemImage: playing ? "stop.fill" : "speaker.wave.2.fill")
-                .font(.subheadline.weight(.medium)).padding(.horizontal, DS.Space.sm).frame(minHeight: 44)
-                .background(DS.ColorToken.accent.opacity(0.10), in: RoundedRectangle(cornerRadius: DS.Radius.sm))
-        }
-        .disabled(appState.loadingSampleVoiceName == voice.name)
+        .overlay(alignment: .top) { DSHairlineDivider() }
     }
 }
 
@@ -319,6 +372,7 @@ private struct DraftResultCard: View {
         return DSCard {
             VStack(alignment: .leading, spacing: DS.Space.md) {
                 HStack {
+                    VoiceArtwork(voiceName: draft.voice.name).frame(width: 36, height: 36)
                     Text("生成结果").font(.headline)
                     Spacer()
                     DSBadge(text: saved == nil ? "未保存" : "已存语音库")
@@ -326,7 +380,7 @@ private struct DraftResultCard: View {
                 Text("\(draft.voice.name) · \(draft.model.shortName) · \(GeneratedSpeechItem.formatTime(draft.durationSeconds))")
                     .font(.caption).foregroundStyle(.secondary)
                 HStack {
-                    DSIconButton(systemImage: playing ? "pause.fill" : "play.fill", accessibilityLabel: playing ? "暂停" : "播放", tint: .white, background: DS.ColorToken.accent) {
+                    DSIconButton(systemImage: playing ? "pause.fill" : "play.fill", accessibilityLabel: playing ? "暂停" : "播放", tint: .white, background: DS.ColorToken.accentFill) {
                         viewModel.togglePlayLatestDraft(using: appState)
                     }
                     Slider(value: Binding(

@@ -27,52 +27,26 @@ enum DS {
     }
 
     enum ColorToken {
-        /// 单一强调色（克制靛蓝，禁用彩虹/紫蓝渐变）
         static let accent = Color("AccentColor")
+        static let accentFill = Color(red: 0.451, green: 0.318, blue: 0.851)
+        static let accentSurface = adaptive(light: 0xF2EDFB, dark: 0x332A47)
 
-        static let background = Color(uiColor: UIColor { trait in
-            trait.userInterfaceStyle == .dark
-                ? UIColor(red: 0.055, green: 0.055, blue: 0.065, alpha: 1)
-                : UIColor(red: 0.965, green: 0.967, blue: 0.975, alpha: 1)
-        })
+        static let background = adaptive(light: 0xF7F7FA, dark: 0x15131B)
+        static let surface = adaptive(light: 0xFFFFFF, dark: 0x211E29)
+        static let surfaceSecondary = adaptive(light: 0xF8F7FA, dark: 0x292532)
+        static let textPrimary = adaptive(light: 0x262433, dark: 0xF5F1FB)
+        static let textSecondary = adaptive(light: 0x625D70, dark: 0xC4BDCF)
+        static let textTertiary = adaptive(light: 0x706A7B, dark: 0xACA4B9)
+        static let hairline = adaptive(light: 0xDCD8E5, dark: 0x494352)
 
-        static let surface = Color(uiColor: UIColor { trait in
-            trait.userInterfaceStyle == .dark
-                ? UIColor(red: 0.102, green: 0.104, blue: 0.118, alpha: 1)
-                : UIColor.white
-        })
-
-        static let surfaceSecondary = Color(uiColor: UIColor { trait in
-            trait.userInterfaceStyle == .dark
-                ? UIColor(red: 0.145, green: 0.148, blue: 0.168, alpha: 1)
-                : UIColor(red: 0.945, green: 0.949, blue: 0.961, alpha: 1)
-        })
-
-        /// 强光可读主文字（对比度 >= 4.5:1）
-        static let textPrimary = Color(uiColor: UIColor { trait in
-            trait.userInterfaceStyle == .dark
-                ? UIColor(red: 0.96, green: 0.965, blue: 0.98, alpha: 1)
-                : UIColor(red: 0.09, green: 0.10, blue: 0.13, alpha: 1)
-        })
-
-        static let textSecondary = Color(uiColor: UIColor { trait in
-            trait.userInterfaceStyle == .dark
-                ? UIColor(red: 0.68, green: 0.70, blue: 0.76, alpha: 1)
-                : UIColor(red: 0.34, green: 0.37, blue: 0.44, alpha: 1)
-        })
-
-        static let textTertiary = Color(uiColor: UIColor { trait in
-            trait.userInterfaceStyle == .dark
-                ? UIColor(red: 0.54, green: 0.56, blue: 0.62, alpha: 1)
-                : UIColor(red: 0.44, green: 0.47, blue: 0.54, alpha: 1)
-        })
-
-        /// 0.5pt Retina 精细微边框
-        static let hairline = Color(uiColor: UIColor { trait in
-            trait.userInterfaceStyle == .dark
-                ? UIColor.white.withAlphaComponent(0.11)
-                : UIColor(red: 0.09, green: 0.12, blue: 0.20, alpha: 0.09)
-        })
+        private static func adaptive(light: UInt32, dark: UInt32) -> Color {
+            Color(uiColor: UIColor { trait in
+                let rgb = trait.userInterfaceStyle == .dark ? dark : light
+                return UIColor(red: CGFloat((rgb >> 16) & 255) / 255,
+                               green: CGFloat((rgb >> 8) & 255) / 255,
+                               blue: CGFloat(rgb & 255) / 255, alpha: 1)
+            })
+        }
 
         static let success = Color(uiColor: UIColor { trait in
             trait.userInterfaceStyle == .dark

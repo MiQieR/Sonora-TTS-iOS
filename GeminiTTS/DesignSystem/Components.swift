@@ -76,7 +76,7 @@ struct DSPrimaryButton: View {
             .frame(minHeight: DS.Touch.primaryButtonHeight)
             .background(
                 RoundedRectangle(cornerRadius: DS.Radius.md, style: .continuous)
-                    .fill(effectivelyDisabled ? DS.ColorToken.accent.opacity(0.45) : DS.ColorToken.accent)
+                    .fill(isDisabled && !isLoading ? DS.ColorToken.textTertiary : DS.ColorToken.accentFill)
             )
         }
         .buttonStyle(DSButtonStyle(isDisabled: effectivelyDisabled))
