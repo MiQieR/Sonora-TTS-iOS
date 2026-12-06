@@ -444,7 +444,7 @@
 					"@executable_path/Frameworks",
 				);
 				MARKETING_VERSION = "1.0.5-rc";
-				PRODUCT_BUNDLE_IDENTIFIER = "com.geminitts.studio";
+				PRODUCT_BUNDLE_IDENTIFIER = "com.sonora.tts";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
 				SUPPORTS_MACCATALYST = NO;
@@ -466,7 +466,7 @@
 					"@executable_path/Frameworks",
 				);
 				MARKETING_VERSION = "1.0.5-rc";
-				PRODUCT_BUNDLE_IDENTIFIER = "com.geminitts.studio";
+				PRODUCT_BUNDLE_IDENTIFIER = "com.sonora.tts";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
 				SUPPORTS_MACCATALYST = NO;
@@ -480,7 +480,7 @@
 				BUNDLE_LOADER = "$(TEST_HOST)";
 				GENERATE_INFOPLIST_FILE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
-				PRODUCT_BUNDLE_IDENTIFIER = "com.geminitts.studio.tests";
+				PRODUCT_BUNDLE_IDENTIFIER = "com.sonora.tts.tests";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
 				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/GeminiTTS.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/GeminiTTS";
@@ -493,7 +493,7 @@
 				BUNDLE_LOADER = "$(TEST_HOST)";
 				GENERATE_INFOPLIST_FILE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
-				PRODUCT_BUNDLE_IDENTIFIER = "com.geminitts.studio.tests";
+				PRODUCT_BUNDLE_IDENTIFIER = "com.sonora.tts.tests";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
 				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/GeminiTTS.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/GeminiTTS";

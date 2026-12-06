@@ -12,7 +12,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 APP_NAME = "GeminiTTS"
 TEST_NAME = "GeminiTTSTests"
-BUNDLE_ID = "com.geminitts.studio"
+BUNDLE_ID = "com.sonora.tts"
 
 
 def make_id(seed: str) -> str:

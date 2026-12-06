@@ -268,10 +268,10 @@ final class AudioPlayerManager: NSObject, ObservableObject {
             info[MPMediaItemPropertyArtist] = "\(item.voiceName) · \(item.modelName)"
         case .transientDraft(_, let title, let voiceName):
             info[MPMediaItemPropertyTitle] = title
-            info[MPMediaItemPropertyArtist] = "\(voiceName) · Gemini TTS"
+            info[MPMediaItemPropertyArtist] = "\(voiceName) · Sonora"
         case .voiceSample(let voiceName):
             info[MPMediaItemPropertyTitle] = "\(voiceName) 官方试听"
-            info[MPMediaItemPropertyArtist] = "Gemini TTS"
+            info[MPMediaItemPropertyArtist] = "Sonora"
         case .none:
             return
         }

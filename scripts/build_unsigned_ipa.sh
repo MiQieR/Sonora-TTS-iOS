@@ -6,7 +6,7 @@ PROJECT="$ROOT_DIR/GeminiTTS.xcodeproj"
 SCHEME="GeminiTTS"
 BUILD_DIR="$ROOT_DIR/build/iphoneos"
 DIST_DIR="$ROOT_DIR/dist"
-IPA_PATH="$DIST_DIR/GeminiTTS-unsigned.ipa"
+IPA_PATH="$DIST_DIR/Sonora-unsigned.ipa"
 
 rm -rf "$BUILD_DIR" "$DIST_DIR/Payload" "$IPA_PATH"
 mkdir -p "$BUILD_DIR" "$DIST_DIR"

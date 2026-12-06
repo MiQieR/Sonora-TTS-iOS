@@ -2,7 +2,7 @@ import Foundation
 import Security
 
 enum KeychainStore {
-    private static let service = "com.geminitts.studio.apikeys"
+    private static let service = "com.sonora.tts.apikeys"
 
     static func save(key: String, for id: UUID) throws {
         let data = Data(key.utf8)

@@ -55,6 +55,7 @@ jobs:
       build_number: ${{ steps.meta.outputs.build_number }}
       tag: ${{ steps.meta.outputs.tag }}
       title: ${{ steps.meta.outputs.title }}
+      app_slug: ${{ steps.meta.outputs.app_slug }}
       is_prerelease: ${{ steps.meta.outputs.is_prerelease }}
       is_latest: ${{ steps.meta.outputs.is_latest }}
       release_notes: ${{ steps.meta.outputs.release_notes }}
@@ -102,9 +103,13 @@ jobs:
               return result.stdout.strip()
 
 
-          def read_plist_bytes(data: bytes) -> tuple[str, str]:
+          def read_plist_bytes(data: bytes) -> tuple[str, str, str]:
               info = plistlib.loads(data)
-              return str(info["CFBundleShortVersionString"]), str(info["CFBundleVersion"])
+              return (
+                  str(info["CFBundleShortVersionString"]),
+                  str(info["CFBundleVersion"]),
+                  str(info.get("CFBundleDisplayName", "Sonora")),
+              )
 
 
           def read_version_at(ref: str) -> str | None:
@@ -115,7 +120,7 @@ jobs:
               if res.returncode != 0:
                   return None
               try:
-                  ver, _ = read_plist_bytes(res.stdout)
+                  ver, _, _ = read_plist_bytes(res.stdout)
                   return ver
               except Exception:
                   return None
@@ -129,7 +134,8 @@ jobs:
 
 
           commit_sha = run_git("rev-parse", "HEAD")
-          version, build_number = read_plist_bytes(Path(INFO_PLIST).read_bytes())
+          version, build_number, display_name = read_plist_bytes(Path(INFO_PLIST).read_bytes())
+          app_slug = re.sub(r"\s+", "", display_name) or "Sonora"
 
           event_name = os.environ["EVENT_NAME"]
           should_build = True
@@ -200,13 +206,13 @@ jobs:
           else:
               is_latest = not is_prerelease
 
-          title = f"Gemini TTS {tag} (Preview)" if is_prerelease else f"Gemini TTS {tag}"
+          title = f"{display_name} {tag} (Preview)" if is_prerelease else f"{display_name} {tag}"
 
           custom_notes = os.environ.get("INPUT_NOTES", "").strip()
           if custom_notes:
               notes_body = custom_notes
           else:
-              # 自动查找上一个已合并的版本 Tag，汇总期间的 Add / Fix / Improve 提交
+              # 自动查找上一个已合并的正式/预览版本 Tag，汇总期间的 Add / Fix / Improve 提交
               tags_raw = run_git("tag", "--merged", "HEAD", "--sort=-v:refname", check=False)
               prev_tag = None
               for t in tags_raw.splitlines():
@@ -214,6 +220,9 @@ jobs:
                   if not t or t == tag:
                       continue
                   if re.match(r"^v\d+\.\d+", t):
+                      # 若本次发布正式版，跳过对应的预发布版本以汇总完整改动
+                      if not is_prerelease and "-" in t:
+                          continue
                       prev_tag = t
                       break
 
@@ -224,15 +233,18 @@ jobs:
               fixed: list[str] = []
               improved: list[str] = []
 
-              cc_pattern = re.compile(r"^(?P<type>[a-zA-Z]+)(?:\([^)]*\))?!?:\s*(?P<desc>.+)$")
+              cc_pattern = re.compile(r"^(?P<type>[a-zA-Z]+)(?:\((?P<scope>[^)]*)\))?!?:\s*(?P<desc>.+)$")
               for subj in subjects:
                   subj = subj.strip()
-                  if not subj:
+                  if not subj or subj == "Initial commit":
                       continue
                   m = cc_pattern.match(subj)
                   if m:
                       ctype = m.group("type").lower()
+                      scope = (m.group("scope") or "").lower()
                       desc = m.group("desc").strip()
+                      if ctype == "ci" or scope == "ci":
+                          continue
                       if ctype in ("feat", "add"):
                           added.append(desc)
                       elif ctype == "fix":
@@ -240,7 +252,7 @@ jobs:
                       elif ctype in ("style", "refactor", "perf", "docs", "test"):
                           improved.append(desc)
                       elif ctype == "chore":
-                          if "升级版本" not in desc and "合并远程仓库" not in desc:
+                          if "升级版本" not in desc and "合并远程仓库" not in desc and "同步" not in desc:
                               improved.append(desc)
                   else:
                       improved.append(subj)
@@ -273,7 +285,7 @@ jobs:
                   lines.append("")
 
               lines.append("### 📦 安装说明")
-              lines.append(f"- 附件为 **未签名（Unsigned）arm64 Release IPA**：`GeminiTTS-{tag}-unsigned.ipa`。")
+              lines.append(f"- 附件为 **未签名（Unsigned）arm64 Release IPA**：`{app_slug}-{tag}-unsigned.ipa`。")
               lines.append("- 支持通过 TrollStore、AltStore、SideStore、Sideloadly 等工具自签名或直接安装至 iOS 17.0+ 设备。")
               notes_body = "\n".join(lines)
 
@@ -283,11 +295,12 @@ jobs:
           set_output("build_number", build_number)
           set_output("tag", tag)
           set_output("title", title)
+          set_output("app_slug", app_slug)
           set_output("is_prerelease", "true" if is_prerelease else "false")
           set_output("is_latest", "true" if is_latest else "false")
           set_output("release_notes", notes_body)
 
-          print(f"should_build={should_build}, tag={tag}, version={version}, build={build_number}, prerelease={is_prerelease}, latest={is_latest}")
+          print(f"should_build={should_build}, app={display_name} ({app_slug}), tag={tag}, version={version}, build={build_number}, prerelease={is_prerelease}, latest={is_latest}")
           PY
 
   build-and-release:
@@ -316,11 +329,23 @@ jobs:
         id: package
         env:
           TAG: ${{ needs.detect.outputs.tag }}
+          APP_SLUG: ${{ needs.detect.outputs.app_slug }}
           RELEASE_NOTES: ${{ needs.detect.outputs.release_notes }}
         run: |
-          export IPA_NAME="GeminiTTS-${TAG}-unsigned.ipa"
+          SRC_IPA=""
+          if [ -f dist/Sonora-unsigned.ipa ]; then
+            SRC_IPA="dist/Sonora-unsigned.ipa"
+          elif [ -f dist/GeminiTTS-unsigned.ipa ]; then
+            SRC_IPA="dist/GeminiTTS-unsigned.ipa"
+          else
+            echo "ERROR: Built unsigned IPA not found in dist/" >&2
+            ls -la dist/ || true
+            exit 1
+          fi
+
+          export IPA_NAME="${APP_SLUG}-${TAG}-unsigned.ipa"
           IPA_PATH="dist/${IPA_NAME}"
-          cp dist/GeminiTTS-unsigned.ipa "$IPA_PATH"
+          cp "$SRC_IPA" "$IPA_PATH"
           export SHA256="$(shasum -a 256 "$IPA_PATH" | awk '{print $1}')"
           export SIZE="$(ls -lh "$IPA_PATH" | awk '{print $5}')"
           echo "ipa_name=${IPA_NAME}" >> "$GITHUB_OUTPUT"
@@ -346,7 +371,7 @@ jobs:
       - name: Upload IPA artifact
         uses: actions/upload-artifact@v4
         with:
-          name: GeminiTTS-${{ needs.detect.outputs.tag }}-unsigned-ipa
+          name: ${{ needs.detect.outputs.app_slug }}-${{ needs.detect.outputs.tag }}-unsigned-ipa
           path: ${{ steps.package.outputs.ipa_path }}
           retention-days: 30
 
