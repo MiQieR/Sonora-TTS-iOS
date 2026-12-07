@@ -127,13 +127,13 @@ final class APIKeyStore: ObservableObject {
         var added: [APIKeyItem] = []
         do {
             for line in lines {
-                let parts = line.split(maxSplits: 1, omittingEmptySubsequences: false, whereSeparator: { $0 == ":" || $0 == "：" })
-                let rawKey = String(parts.last ?? "").trimmingCharacters(in: .whitespaces)
+                let parts = line.split(maxSplits: 1, omittingEmptySubsequences: false, whereSeparator: { $0 == "|" || $0 == "｜" })
+                let rawKey = String(parts.first ?? "").trimmingCharacters(in: .whitespaces)
                 guard !rawKey.isEmpty else {
                     throw NSError(domain: "APIKeyStore", code: 1, userInfo: [NSLocalizedDescriptionKey: "有一行缺少密钥，未导入任何条目。"])
                 }
                 guard seen.insert(rawKey).inserted else { continue }
-                let name = parts.count == 2 ? parts[0].trimmingCharacters(in: .whitespaces) : ""
+                let name = parts.count == 2 ? String(parts[1]).trimmingCharacters(in: .whitespaces) : ""
                 let item = APIKeyItem(label: name.isEmpty ? "Key \(keys.count + added.count + 1)" : name, rawKey: rawKey)
                 try KeychainStore.save(key: rawKey, for: item.id)
                 added.append(item)

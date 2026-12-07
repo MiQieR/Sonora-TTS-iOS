@@ -414,15 +414,16 @@ final class GeminiTTSTests: XCTestCase {
         }
         let first = UUID().uuidString
         let second = UUID().uuidString
+        let third = UUID().uuidString
         let existing = try store.addKey(label: "主力", rawKey: first)
-        let result = try store.addBatchKeys(from: "\(first)\n备用：\(second)\n\(second)")
-        XCTAssertEqual(result.added, 1)
+        let result = try store.addBatchKeys(from: "\(first)\n\(second)｜备用\n\(third) | 备用二\n\(second)")
+        XCTAssertEqual(result.added, 2)
         XCTAssertEqual(result.duplicates, 2)
-        XCTAssertEqual(store.keys.map(\.label), ["主力", "备用"])
+        XCTAssertEqual(store.keys.map(\.label), ["主力", "备用", "备用二"])
         XCTAssertThrowsError(try store.updateKey(id: existing.id, label: "不要覆盖", newRawKey: second))
         XCTAssertEqual(store.secret(for: existing.id), first)
-        XCTAssertThrowsError(try store.addBatchKeys(from: "\(UUID().uuidString)\n缺少密钥: "))
-        XCTAssertEqual(APIKeyStore(defaults: defaults).keys.map(\.label), ["主力", "备用"])
+        XCTAssertThrowsError(try store.addBatchKeys(from: "\(UUID().uuidString)\n | 缺少密钥"))
+        XCTAssertEqual(APIKeyStore(defaults: defaults).keys.map(\.label), ["主力", "备用", "备用二"])
     }
 
     func testCancelledSynthesisDoesNotMarkKeyAsFailedOrTryBackup() async throws {

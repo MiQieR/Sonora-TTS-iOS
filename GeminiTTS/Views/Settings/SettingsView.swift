@@ -343,7 +343,7 @@ private struct BatchImportKeysSheet: View {
                         .accessibilityLabel("待导入的密钥")
                 } footer: {
                     VStack(alignment: .leading, spacing: DS.Space.xs) {
-                        Text("每行一个密钥，也支持“备注名: API Key”。重复密钥会自动跳过。")
+                        Text("每行一个密钥，也支持“API Key | 备注名”。重复密钥会自动跳过。")
                         APIKeyCreationGuideText()
                     }
                 }
