@@ -235,8 +235,35 @@ struct GitHubRelease: Identifiable, Equatable, Decodable {
     }
 }
 
+struct AppUpdateInfo: Equatable, Identifiable {
+    let currentVersion: String
+    /// 仓库中版本号最高的正式版（若存在）
+    let latestStable: GitHubRelease?
+    /// 当存在高于当前版本且高于最新正式版的测试版时返回
+    let latestPrerelease: GitHubRelease?
+
+    var id: String {
+        "\(latestStable?.id ?? 0)-\(latestPrerelease?.id ?? 0)"
+    }
+
+    var hasStableUpdate: Bool {
+        guard let current = AppSemanticVersion(currentVersion),
+              let stable = latestStable,
+              let stableVersion = AppSemanticVersion(stable.tagName) else { return false }
+        return stableVersion > current
+    }
+
+    var hasPrereleaseUpdate: Bool {
+        latestPrerelease != nil
+    }
+
+    var headlineTagName: String {
+        latestPrerelease?.tagName ?? latestStable?.tagName ?? ""
+    }
+}
+
 enum AppUpdateCheckResult: Equatable {
-    case updateAvailable(currentVersion: String, release: GitHubRelease)
+    case updateAvailable(AppUpdateInfo)
     case upToDate(currentVersion: String, latestRelease: GitHubRelease?)
 }
 
@@ -308,18 +335,37 @@ struct AppUpdateChecker {
             return (version, release)
         }
 
-        guard let highest = candidates.max(by: { lhs, rhs in
-            if lhs.version != rhs.version {
-                return lhs.version < rhs.version
+        let pickHighest: ([(version: AppSemanticVersion, release: GitHubRelease)]) -> (version: AppSemanticVersion, release: GitHubRelease)? = { items in
+            items.max { lhs, rhs in
+                if lhs.version != rhs.version {
+                    return lhs.version < rhs.version
+                }
+                return (lhs.release.publishedAt ?? .distantPast) < (rhs.release.publishedAt ?? .distantPast)
             }
-            return (lhs.release.publishedAt ?? .distantPast) < (rhs.release.publishedAt ?? .distantPast)
-        }) else {
-            return .upToDate(currentVersion: current.raw, latestRelease: nil)
         }
 
-        if highest.version > current {
-            return .updateAvailable(currentVersion: current.raw, release: highest.release)
+        let highestStable = pickHighest(candidates.filter { !$0.release.isPrerelease })
+        let highestPrerelease = pickHighest(candidates.filter { $0.release.isPrerelease })
+        let highestOverall = pickHighest(candidates)
+
+        let newerPrerelease: GitHubRelease? = {
+            guard let pre = highestPrerelease, pre.version > current else { return nil }
+            if let stable = highestStable, pre.version <= stable.version {
+                return nil
+            }
+            return pre.release
+        }()
+
+        let hasNewerStable = highestStable.map { $0.version > current } ?? false
+        if hasNewerStable || newerPrerelease != nil {
+            let info = AppUpdateInfo(
+                currentVersion: current.raw,
+                latestStable: highestStable?.release,
+                latestPrerelease: newerPrerelease
+            )
+            return .updateAvailable(info)
         }
-        return .upToDate(currentVersion: current.raw, latestRelease: highest.release)
+
+        return .upToDate(currentVersion: current.raw, latestRelease: highestOverall?.release)
     }
 }

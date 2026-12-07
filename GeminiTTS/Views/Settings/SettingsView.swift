@@ -12,14 +12,14 @@ struct SettingsView: View {
     @State private var updateStatusText: String?
 
     private enum SettingsSheet: Identifiable {
-        case add, edit(APIKeyItem), batch, server, update(currentVersion: String, release: GitHubRelease)
+        case add, edit(APIKeyItem), batch, server, update(AppUpdateInfo)
         var id: String {
             switch self {
             case .add: "add"
             case .edit(let item): item.id.uuidString
             case .batch: "batch"
             case .server: "server"
-            case .update(_, let release): "update-\(release.id)"
+            case .update(let info): "update-\(info.id)"
             }
         }
     }
@@ -126,9 +126,7 @@ struct SettingsView: View {
                                 .foregroundStyle(.primary)
                         }
                     }
-                } header: { StudioPanelTitle(title: "关于", symbol: "info.circle") } footer: {
-                    Text("检查更新会同时检索 GitHub 正式版与预发布（Preview）版本。")
-                }
+                } header: { StudioPanelTitle(title: "关于", symbol: "info.circle") }
                 .listRowBackground(DS.ColorToken.surface)
             }
             .scrollContentBackground(.hidden)
@@ -145,8 +143,8 @@ struct SettingsView: View {
                     case .edit(let item): KeyEditorSheet(existing: item)
                     case .batch: BatchImportKeysSheet()
                     case .server: BaseURLEditorSheet(baseURL: $appState.customBaseURL)
-                    case .update(let currentVersion, let release):
-                        UpdateAvailableSheet(currentVersion: currentVersion, release: release)
+                    case .update(let info):
+                        UpdateAvailableSheet(info: info)
                     }
                 }
                 .presentationDetents([.medium, .large])
@@ -182,9 +180,9 @@ struct SettingsView: View {
             do {
                 let result = try await AppUpdateChecker().checkForUpdates(currentVersion: currentVersion)
                 switch result {
-                case .updateAvailable(let current, let release):
-                    updateStatusText = "发现 \(release.tagName)"
-                    sheet = .update(currentVersion: current, release: release)
+                case .updateAvailable(let info):
+                    updateStatusText = "发现 \(info.headlineTagName)"
+                    sheet = .update(info)
                 case .upToDate(let current, _):
                     updateStatusText = "已是最新"
                     appState.showToast("当前已是最新版本（v\(current)）", style: .success)
@@ -439,40 +437,86 @@ private struct BaseURLEditorSheet: View {
 }
 
 private struct UpdateAvailableSheet: View {
-    let currentVersion: String
-    let release: GitHubRelease
+    let info: AppUpdateInfo
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
+    @State private var selectedChannel: Channel
+
+    private enum Channel: Hashable {
+        case stable, prerelease
+    }
+
+    init(info: AppUpdateInfo) {
+        self.info = info
+        if info.hasPrereleaseUpdate && !info.hasStableUpdate {
+            _selectedChannel = State(initialValue: .prerelease)
+        } else if info.latestStable != nil {
+            _selectedChannel = State(initialValue: .stable)
+        } else {
+            _selectedChannel = State(initialValue: .prerelease)
+        }
+    }
+
+    private var showsDualOptions: Bool {
+        info.latestPrerelease != nil && info.latestStable != nil
+    }
+
+    private var activeRelease: GitHubRelease? {
+        switch selectedChannel {
+        case .stable: info.latestStable ?? info.latestPrerelease
+        case .prerelease: info.latestPrerelease ?? info.latestStable
+        }
+    }
 
     var body: some View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: DS.Space.md) {
-                    DSCard {
-                        VStack(alignment: .leading, spacing: DS.Space.sm) {
-                            HStack(spacing: DS.Space.sm) {
-                                Text(release.name)
-                                    .font(.headline)
-                                Spacer(minLength: DS.Space.xs)
-                                if release.isPrerelease {
-                                    DSBadge(text: "预发布", tint: DS.ColorToken.accent, background: DS.ColorToken.accentSurface)
-                                } else {
-                                    DSBadge(text: "正式版", tint: DS.ColorToken.success, background: DS.ColorToken.surfaceSecondary)
+                    if showsDualOptions, let stable = info.latestStable, let prerelease = info.latestPrerelease {
+                        VStack(spacing: DS.Space.sm) {
+                            updateOptionCard(
+                                title: "正式版",
+                                release: stable,
+                                badge: info.hasStableUpdate ? nil : "当前版本",
+                                isPrimary: info.hasStableUpdate
+                            )
+                            updateOptionCard(
+                                title: "最新测试版",
+                                release: prerelease,
+                                badge: "Pre-release",
+                                isPrimary: !info.hasStableUpdate
+                            )
+                        }
+
+                        Picker("版本说明", selection: $selectedChannel) {
+                            Text("正式版 v\(stable.displayVersion)").tag(Channel.stable)
+                            Text("测试版 v\(prerelease.displayVersion)").tag(Channel.prerelease)
+                        }
+                        .pickerStyle(.segmented)
+                    } else if let release = activeRelease {
+                        DSCard {
+                            VStack(alignment: .leading, spacing: DS.Space.sm) {
+                                HStack(spacing: DS.Space.sm) {
+                                    Text(release.isPrerelease ? "最新测试版 v\(release.displayVersion)" : "正式版 v\(release.displayVersion)")
+                                        .font(.headline)
+                                    Spacer(minLength: DS.Space.xs)
+                                    if release.isPrerelease {
+                                        DSBadge(text: "Pre-release", tint: DS.ColorToken.accent, background: DS.ColorToken.accentSurface)
+                                    }
                                 }
-                            }
-                            Text("当前版本 v\(currentVersion)  →  最新版本 v\(release.displayVersion)")
-                                .font(.subheadline)
-                                .foregroundStyle(.secondary)
-                            if let publishedAt = release.publishedAt {
-                                Text("发布于 \(publishedAt.formatted(date: .abbreviated, time: .shortened))")
-                                    .font(.caption)
+                                Text("当前版本 v\(info.currentVersion)")
+                                    .font(.subheadline)
                                     .foregroundStyle(.secondary)
                             }
+                            .frame(maxWidth: .infinity, alignment: .leading)
                         }
-                        .frame(maxWidth: .infinity, alignment: .leading)
+
+                        DSPrimaryButton(title: "前往下载 v\(release.displayVersion)", systemImage: "safari") {
+                            openURL(release.htmlURL)
+                        }
                     }
 
-                    if !release.body.isEmpty {
+                    if let release = activeRelease, !release.body.isEmpty {
                         DSCard {
                             VStack(alignment: .leading, spacing: DS.Space.sm) {
                                 Text("更新内容")
@@ -483,22 +527,6 @@ private struct UpdateAvailableSheet: View {
                                     .textSelection(.enabled)
                             }
                             .frame(maxWidth: .infinity, alignment: .leading)
-                        }
-                    }
-
-                    VStack(spacing: DS.Space.sm) {
-                        DSPrimaryButton(title: "前往 GitHub 发布页", systemImage: "safari") {
-                            openURL(release.htmlURL)
-                        }
-                        if let ipa = release.ipaAsset {
-                            Button {
-                                openURL(ipa.browserDownloadURL)
-                            } label: {
-                                Label("下载 IPA（\(ByteCountFormatter.string(fromByteCount: ipa.size, countStyle: .file))）", systemImage: "arrow.down.circle")
-                                    .frame(maxWidth: .infinity, minHeight: DS.Touch.minTarget)
-                            }
-                            .buttonStyle(.bordered)
-                            .controlSize(.large)
                         }
                     }
                 }
@@ -512,6 +540,46 @@ private struct UpdateAvailableSheet: View {
                     Button("关闭") { dismiss() }
                 }
             }
+        }
+    }
+
+    private func updateOptionCard(title: String, release: GitHubRelease, badge: String?, isPrimary: Bool) -> some View {
+        DSCard {
+            VStack(alignment: .leading, spacing: DS.Space.sm) {
+                HStack(spacing: DS.Space.sm) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(title)
+                            .font(.headline)
+                        Text("v\(release.displayVersion)")
+                            .font(.subheadline.monospaced())
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer(minLength: DS.Space.xs)
+                    if let badge {
+                        DSBadge(
+                            text: badge,
+                            tint: release.isPrerelease ? DS.ColorToken.accent : DS.ColorToken.textSecondary,
+                            background: release.isPrerelease ? DS.ColorToken.accentSurface : DS.ColorToken.surfaceSecondary
+                        )
+                    }
+                }
+
+                if isPrimary {
+                    DSPrimaryButton(title: "前往\(title) (v\(release.displayVersion))", systemImage: "arrow.up.right.square") {
+                        openURL(release.htmlURL)
+                    }
+                } else {
+                    Button {
+                        openURL(release.htmlURL)
+                    } label: {
+                        Label("前往\(title) (v\(release.displayVersion))", systemImage: "arrow.up.right.square")
+                            .frame(maxWidth: .infinity, minHeight: DS.Touch.minTarget)
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.large)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
 }

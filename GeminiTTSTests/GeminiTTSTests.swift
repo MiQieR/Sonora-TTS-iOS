@@ -706,14 +706,27 @@ final class GeminiTTSTests: XCTestCase {
         }
 
         let checker = AppUpdateChecker(session: session)
-        let result = try await checker.checkForUpdates(currentVersion: "1.0.6")
-        guard case .updateAvailable(let current, let release) = result else {
+        // 最新版为 Pre-release 时，同时返回正式版与最新测试版信息
+        let resultFrom105 = try await checker.checkForUpdates(currentVersion: "1.0.5")
+        guard case .updateAvailable(let info105) = resultFrom105 else {
+            return XCTFail("Expected updateAvailable with both stable and prerelease")
+        }
+        XCTAssertEqual(info105.currentVersion, "1.0.5")
+        XCTAssertEqual(info105.latestStable?.tagName, "v1.0.6")
+        XCTAssertTrue(info105.hasStableUpdate)
+        XCTAssertEqual(info105.latestPrerelease?.tagName, "v1.0.7-rc")
+        XCTAssertTrue(info105.hasPrereleaseUpdate)
+        XCTAssertEqual(info105.latestPrerelease?.ipaAsset?.name, "Sonora-v1.0.7-rc-unsigned.ipa")
+
+        // 当前已在最新正式版 1.0.6 时，检测到 1.0.7-rc 也同时提供正式版与测试版信息
+        let resultFrom106 = try await checker.checkForUpdates(currentVersion: "1.0.6")
+        guard case .updateAvailable(let info106) = resultFrom106 else {
             return XCTFail("Expected prerelease update to be detected")
         }
-        XCTAssertEqual(current, "1.0.6")
-        XCTAssertEqual(release.tagName, "v1.0.7-rc")
-        XCTAssertTrue(release.isPrerelease)
-        XCTAssertEqual(release.ipaAsset?.name, "Sonora-v1.0.7-rc-unsigned.ipa")
+        XCTAssertEqual(info106.latestStable?.tagName, "v1.0.6")
+        XCTAssertFalse(info106.hasStableUpdate)
+        XCTAssertEqual(info106.latestPrerelease?.tagName, "v1.0.7-rc")
+        XCTAssertTrue(info106.hasPrereleaseUpdate)
 
         // 当前已处于 1.0.7-rc 时，应视为最新
         let upToDate = try await checker.checkForUpdates(currentVersion: "1.0.7-rc")
@@ -721,6 +734,44 @@ final class GeminiTTSTests: XCTestCase {
             return XCTFail("Expected 1.0.7-rc to be up to date")
         }
         XCTAssertEqual(latest?.tagName, "v1.0.7-rc")
+
+        // 当最新正式版已高于旧测试版时，仅返回正式版更新
+        let stableOnlyPayload: [[String: Any]] = [
+            [
+                "id": 201,
+                "tag_name": "v1.0.6",
+                "name": "Sonora v1.0.6",
+                "body": "正式版",
+                "html_url": "https://github.com/MiQieR/Sonora-TTS-iOS/releases/tag/v1.0.6",
+                "prerelease": false,
+                "draft": false,
+                "published_at": "2026-12-07T10:00:00Z",
+                "assets": [],
+            ],
+            [
+                "id": 200,
+                "tag_name": "v1.0.5-rc",
+                "name": "Sonora v1.0.5-rc",
+                "body": "旧测试版",
+                "html_url": "https://github.com/MiQieR/Sonora-TTS-iOS/releases/tag/v1.0.5-rc",
+                "prerelease": true,
+                "draft": false,
+                "published_at": "2026-12-06T10:00:00Z",
+                "assets": [],
+            ],
+        ]
+        let stableOnlyData = try JSONSerialization.data(withJSONObject: stableOnlyPayload)
+        MockFailoverURLProtocol.handler = { request in
+            let resp = HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!
+            return (resp, stableOnlyData)
+        }
+        let stableOnlyResult = try await checker.checkForUpdates(currentVersion: "1.0.5")
+        guard case .updateAvailable(let stableOnlyInfo) = stableOnlyResult else {
+            return XCTFail("Expected stable-only update")
+        }
+        XCTAssertEqual(stableOnlyInfo.latestStable?.tagName, "v1.0.6")
+        XCTAssertTrue(stableOnlyInfo.hasStableUpdate)
+        XCTAssertNil(stableOnlyInfo.latestPrerelease)
 
         // HTTP 403 应返回明确限流错误
         MockFailoverURLProtocol.handler = { request in
