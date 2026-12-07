@@ -227,7 +227,12 @@ private struct KeyEditorSheet: View {
                         }
                     }
                 } footer: {
-                    Text(existing == nil ? "密钥只发送到设置中指定的服务器。" : "不更换密钥时请留空。")
+                    VStack(alignment: .leading, spacing: DS.Space.xs) {
+                        Text(existing == nil ? "密钥只发送到设置中指定的服务器。" : "不更换密钥时请留空。")
+                        if existing == nil {
+                            APIKeyCreationGuideText()
+                        }
+                    }
                 }
                 if let error { Text(error).foregroundStyle(DS.ColorToken.danger) }
             }
@@ -269,7 +274,12 @@ private struct BatchImportKeysSheet: View {
                         .frame(minHeight: 120)
                         .privacySensitive()
                         .accessibilityLabel("待导入的密钥")
-                } footer: { Text("每行一个密钥，也支持“备注名: API Key”。重复密钥会自动跳过。") }
+                } footer: {
+                    VStack(alignment: .leading, spacing: DS.Space.xs) {
+                        Text("每行一个密钥，也支持“备注名: API Key”。重复密钥会自动跳过。")
+                        APIKeyCreationGuideText()
+                    }
+                }
                 if let error { Text(error).foregroundStyle(DS.ColorToken.danger) }
             }
             .navigationTitle("批量导入")
@@ -290,6 +300,25 @@ private struct BatchImportKeysSheet: View {
             }
         }
         .interactiveDismissDisabled(!keys.isEmpty)
+    }
+}
+
+private struct APIKeyCreationGuideText: View {
+    static let apiKeysURL = URL(string: "https://aistudio.google.com/api-keys")!
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text("如需获取 API 密钥，请前往 Google AI Studio，先创建或选择项目，再点击创建 API 密钥：")
+            Link(destination: Self.apiKeysURL) {
+                HStack(spacing: DS.Space.xs) {
+                    Text("https://aistudio.google.com/api-keys")
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                    Image(systemName: "arrow.up.right.square")
+                }
+                .font(.footnote)
+            }
+        }
     }
 }
 
