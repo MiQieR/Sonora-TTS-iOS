@@ -592,6 +592,148 @@ final class GeminiTTSTests: XCTestCase {
         state.isLibrarySelecting = true
         XCTAssertFalse(state.shouldShowMiniPlayer)
     }
+
+    @MainActor
+    func testRecentVoicesDynamicallyReorderAndPersist() throws {
+        let suite = UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+
+        let vm = SynthesizeViewModel(defaults: defaults)
+        XCTAssertEqual(vm.recentVoices(limit: 4).map(\.name), ["Kore", "Zephyr", "Puck", "Charon"])
+
+        vm.selectedVoice = TTSVoice.voice(named: "Aoede")
+        XCTAssertEqual(vm.recentVoices(limit: 4).map(\.name), ["Aoede", "Kore", "Zephyr", "Puck"])
+
+        vm.selectedVoice = TTSVoice.voice(named: "Puck")
+        XCTAssertEqual(vm.recentVoices(limit: 4).map(\.name), ["Puck", "Aoede", "Kore", "Zephyr"])
+
+        vm.selectedVoice = TTSVoice.voice(named: "Fenrir")
+        XCTAssertEqual(vm.recentVoices(limit: 4).map(\.name), ["Fenrir", "Puck", "Aoede", "Kore"])
+
+        // 验证重启后恢复最近使用顺序
+        let restored = SynthesizeViewModel(defaults: defaults)
+        XCTAssertEqual(restored.selectedVoice.name, "Fenrir")
+        XCTAssertEqual(restored.recentVoices(limit: 4).map(\.name), ["Fenrir", "Puck", "Aoede", "Kore"])
+
+        // 注入无效或重复名称时应自动去重过滤且不重复默认音色
+        defaults.set(["UnknownVoice", "Sulafat", "sulafat", "Kore"], forKey: "gemini_tts_recent_voices")
+        let sanitized = SynthesizeViewModel(defaults: defaults)
+        XCTAssertEqual(sanitized.recentVoices(limit: 4).map(\.name), ["Sulafat", "Kore", "Zephyr", "Puck"])
+    }
+
+    func testSemanticVersionComparisonIncludingPrereleases() throws {
+        let v105rc = try XCTUnwrap(AppSemanticVersion("v1.0.5-rc"))
+        let v105 = try XCTUnwrap(AppSemanticVersion("1.0.5"))
+        let v106alpha = try XCTUnwrap(AppSemanticVersion("1.0.6-alpha"))
+        let v106beta = try XCTUnwrap(AppSemanticVersion("1.0.6-beta"))
+        let v106preview = try XCTUnwrap(AppSemanticVersion("1.0.6-preview"))
+        let v106rc = try XCTUnwrap(AppSemanticVersion("1.0.6-rc"))
+        let v106rc1 = try XCTUnwrap(AppSemanticVersion("1.0.6-rc.1"))
+        let v106rc2 = try XCTUnwrap(AppSemanticVersion("1.0.6-rc.2"))
+        let v106rc10 = try XCTUnwrap(AppSemanticVersion("1.0.6-rc.10"))
+        let v106 = try XCTUnwrap(AppSemanticVersion("v1.0.6"))
+
+        XCTAssertLessThan(v105rc, v105)
+        XCTAssertLessThan(v105, v106alpha)
+        XCTAssertLessThan(v106alpha, v106beta)
+        XCTAssertLessThan(v106beta, v106preview)
+        XCTAssertLessThan(v106preview, v106rc)
+        XCTAssertLessThan(v106rc, v106rc1)
+        XCTAssertLessThan(v106rc1, v106rc2)
+        XCTAssertLessThan(v106rc2, v106rc10)
+        XCTAssertLessThan(v106rc10, v106)
+        XCTAssertEqual(v106, AppSemanticVersion("1.0.6"))
+        XCTAssertNil(AppSemanticVersion("not-a-version"))
+    }
+
+    func testUpdateCheckerIncludesPrereleasesAndIgnoresDrafts() async throws {
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [MockFailoverURLProtocol.self]
+        let session = URLSession(configuration: config)
+        defer {
+            session.invalidateAndCancel()
+            MockFailoverURLProtocol.handler = nil
+        }
+
+        let payload: [[String: Any]] = [
+            [
+                "id": 103,
+                "tag_name": "v2.0.0",
+                "name": "Draft 2.0.0",
+                "body": "草稿不应被提示",
+                "html_url": "https://github.com/MiQieR/Sonora-TTS-iOS/releases/tag/v2.0.0",
+                "prerelease": false,
+                "draft": true,
+                "published_at": "2026-12-07T12:00:00Z",
+                "assets": [],
+            ],
+            [
+                "id": 102,
+                "tag_name": "v1.0.7-rc",
+                "name": "Sonora v1.0.7-rc (Preview)",
+                "body": "✨ 新增预览特性",
+                "html_url": "https://github.com/MiQieR/Sonora-TTS-iOS/releases/tag/v1.0.7-rc",
+                "prerelease": true,
+                "draft": false,
+                "published_at": "2026-12-07T10:00:00Z",
+                "assets": [
+                    [
+                        "id": 9001,
+                        "name": "Sonora-v1.0.7-rc-unsigned.ipa",
+                        "browser_download_url": "https://github.com/MiQieR/Sonora-TTS-iOS/releases/download/v1.0.7-rc/Sonora-v1.0.7-rc-unsigned.ipa",
+                        "size": 3_900_000,
+                    ]
+                ],
+            ],
+            [
+                "id": 101,
+                "tag_name": "v1.0.6",
+                "name": "Sonora v1.0.6",
+                "body": "正式版",
+                "html_url": "https://github.com/MiQieR/Sonora-TTS-iOS/releases/tag/v1.0.6",
+                "prerelease": false,
+                "draft": false,
+                "published_at": "2026-12-06T10:00:00Z",
+                "assets": [],
+            ],
+        ]
+        let responseData = try JSONSerialization.data(withJSONObject: payload)
+        MockFailoverURLProtocol.handler = { request in
+            XCTAssertEqual(request.url?.path, "/repos/MiQieR/Sonora-TTS-iOS/releases")
+            let resp = HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!
+            return (resp, responseData)
+        }
+
+        let checker = AppUpdateChecker(session: session)
+        let result = try await checker.checkForUpdates(currentVersion: "1.0.6")
+        guard case .updateAvailable(let current, let release) = result else {
+            return XCTFail("Expected prerelease update to be detected")
+        }
+        XCTAssertEqual(current, "1.0.6")
+        XCTAssertEqual(release.tagName, "v1.0.7-rc")
+        XCTAssertTrue(release.isPrerelease)
+        XCTAssertEqual(release.ipaAsset?.name, "Sonora-v1.0.7-rc-unsigned.ipa")
+
+        // 当前已处于 1.0.7-rc 时，应视为最新
+        let upToDate = try await checker.checkForUpdates(currentVersion: "1.0.7-rc")
+        guard case .upToDate(_, let latest) = upToDate else {
+            return XCTFail("Expected 1.0.7-rc to be up to date")
+        }
+        XCTAssertEqual(latest?.tagName, "v1.0.7-rc")
+
+        // HTTP 403 应返回明确限流错误
+        MockFailoverURLProtocol.handler = { request in
+            let resp = HTTPURLResponse(url: request.url!, statusCode: 403, httpVersion: nil, headerFields: nil)!
+            return (resp, Data())
+        }
+        do {
+            _ = try await checker.checkForUpdates(currentVersion: "1.0.6")
+            XCTFail("Expected rateLimited error")
+        } catch let error as AppUpdateCheckerError {
+            XCTAssertEqual(error, .rateLimited)
+        }
+    }
 }
 
 private final class PendingRequestProtocol: URLProtocol {
