@@ -8,15 +8,18 @@ struct SettingsView: View {
     @State private var sheet: SettingsSheet?
     @State private var deleteKey: APIKeyItem?
     @State private var testingID: UUID?
+    @State private var isCheckingUpdate = false
+    @State private var updateStatusText: String?
 
     private enum SettingsSheet: Identifiable {
-        case add, edit(APIKeyItem), batch, server
+        case add, edit(APIKeyItem), batch, server, update(currentVersion: String, release: GitHubRelease)
         var id: String {
             switch self {
             case .add: "add"
             case .edit(let item): item.id.uuidString
             case .batch: "batch"
             case .server: "server"
+            case .update(_, let release): "update-\(release.id)"
             }
         }
     }
@@ -82,11 +85,50 @@ struct SettingsView: View {
                 Section {
                     LabeledContent("语音库", value: "\(library.items.count) 条 · \(ByteCountFormatter.string(fromByteCount: library.totalStorageBytes, countStyle: .file))")
                     LabeledContent("离线试听", value: "\(Self.sampleCount) 种音色")
-                    if let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String,
-                       let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String {
+                } header: { StudioPanelTitle(title: "本机信息", symbol: "internaldrive") }
+                .listRowBackground(DS.ColorToken.surface)
+
+                Section {
+                    if let version = Self.appVersion, let build = Self.appBuild {
                         LabeledContent("应用版本", value: "\(version) (\(build))")
                     }
-                } header: { StudioPanelTitle(title: "本机信息", symbol: "internaldrive") }
+                    Button { checkForUpdates() } label: {
+                        LabeledContent {
+                            if isCheckingUpdate {
+                                ProgressView()
+                                    .controlSize(.small)
+                            } else if let updateStatusText {
+                                Text(updateStatusText)
+                                    .foregroundStyle(.secondary)
+                            } else {
+                                Image(systemName: "chevron.right")
+                                    .font(.caption2)
+                                    .foregroundStyle(.secondary)
+                            }
+                        } label: {
+                            Label("检查更新", systemImage: "arrow.triangle.2.circlepath")
+                                .foregroundStyle(.primary)
+                        }
+                    }
+                    .disabled(isCheckingUpdate)
+                    Link(destination: AppUpdateChecker.repositoryURL) {
+                        LabeledContent {
+                            HStack(spacing: DS.Space.xs) {
+                                Text(AppUpdateChecker.repository)
+                                    .lineLimit(1)
+                                    .truncationMode(.middle)
+                                Image(systemName: "arrow.up.right")
+                                    .font(.caption2)
+                            }
+                            .foregroundStyle(.secondary)
+                        } label: {
+                            Label("GitHub 项目", systemImage: "chevron.left.forwardslash.chevron.right")
+                                .foregroundStyle(.primary)
+                        }
+                    }
+                } header: { StudioPanelTitle(title: "关于", symbol: "info.circle") } footer: {
+                    Text("检查更新会同时检索 GitHub 正式版与预发布（Preview）版本。")
+                }
                 .listRowBackground(DS.ColorToken.surface)
             }
             .scrollContentBackground(.hidden)
@@ -103,6 +145,8 @@ struct SettingsView: View {
                     case .edit(let item): KeyEditorSheet(existing: item)
                     case .batch: BatchImportKeysSheet()
                     case .server: BaseURLEditorSheet(baseURL: $appState.customBaseURL)
+                    case .update(let currentVersion, let release):
+                        UpdateAvailableSheet(currentVersion: currentVersion, release: release)
                     }
                 }
                 .presentationDetents([.medium, .large])
@@ -125,6 +169,31 @@ struct SettingsView: View {
     }
 
     private static let sampleCount = VoiceSampleService.bundledVoiceCount()
+    private static let appVersion = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String
+    private static let appBuild = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String
+
+    private func checkForUpdates() {
+        guard !isCheckingUpdate else { return }
+        let currentVersion = Self.appVersion ?? "0.0.0"
+        isCheckingUpdate = true
+        updateStatusText = nil
+        Task {
+            defer { isCheckingUpdate = false }
+            do {
+                let result = try await AppUpdateChecker().checkForUpdates(currentVersion: currentVersion)
+                switch result {
+                case .updateAvailable(let current, let release):
+                    updateStatusText = "发现 \(release.tagName)"
+                    sheet = .update(currentVersion: current, release: release)
+                case .upToDate(let current, _):
+                    updateStatusText = "已是最新"
+                    appState.showToast("当前已是最新版本（v\(current)）", style: .success)
+                }
+            } catch {
+                appState.showToast(error.localizedDescription, style: .error)
+            }
+        }
+    }
 
     private func keyRow(_ key: APIKeyItem) -> some View {
         VStack(alignment: .leading, spacing: DS.Space.xs) {
@@ -366,5 +435,83 @@ private struct BaseURLEditorSheet: View {
             }
         }
         .interactiveDismissDisabled(draft != baseURL)
+    }
+}
+
+private struct UpdateAvailableSheet: View {
+    let currentVersion: String
+    let release: GitHubRelease
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.openURL) private var openURL
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: DS.Space.md) {
+                    DSCard {
+                        VStack(alignment: .leading, spacing: DS.Space.sm) {
+                            HStack(spacing: DS.Space.sm) {
+                                Text(release.name)
+                                    .font(.headline)
+                                Spacer(minLength: DS.Space.xs)
+                                if release.isPrerelease {
+                                    DSBadge(text: "预发布", tint: DS.ColorToken.accent, background: DS.ColorToken.accentSurface)
+                                } else {
+                                    DSBadge(text: "正式版", tint: DS.ColorToken.success, background: DS.ColorToken.surfaceSecondary)
+                                }
+                            }
+                            Text("当前版本 v\(currentVersion)  →  最新版本 v\(release.displayVersion)")
+                                .font(.subheadline)
+                                .foregroundStyle(.secondary)
+                            if let publishedAt = release.publishedAt {
+                                Text("发布于 \(publishedAt.formatted(date: .abbreviated, time: .shortened))")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+
+                    if !release.body.isEmpty {
+                        DSCard {
+                            VStack(alignment: .leading, spacing: DS.Space.sm) {
+                                Text("更新内容")
+                                    .font(.subheadline.weight(.semibold))
+                                Text(release.body)
+                                    .font(.subheadline)
+                                    .foregroundStyle(DS.ColorToken.textPrimary)
+                                    .textSelection(.enabled)
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                    }
+
+                    VStack(spacing: DS.Space.sm) {
+                        DSPrimaryButton(title: "前往 GitHub 发布页", systemImage: "safari") {
+                            openURL(release.htmlURL)
+                        }
+                        if let ipa = release.ipaAsset {
+                            Button {
+                                openURL(ipa.browserDownloadURL)
+                            } label: {
+                                Label("下载 IPA（\(ByteCountFormatter.string(fromByteCount: ipa.size, countStyle: .file))）", systemImage: "arrow.down.circle")
+                                    .frame(maxWidth: .infinity, minHeight: DS.Touch.minTarget)
+                            }
+                            .buttonStyle(.bordered)
+                            .controlSize(.large)
+                        }
+                    }
+                }
+                .padding(DS.Space.lg)
+            }
+            .background(DS.ColorToken.background)
+            .navigationTitle("发现新版本")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("关闭") { dismiss() }
+                }
+            }
+        }
     }
 }

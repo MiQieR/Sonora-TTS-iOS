@@ -18,6 +18,7 @@
 		DB0EF65CD2F57DEF57CA3A8D /* TTSModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = E2FCCFF5FA3FFB6B7D41D812 /* TTSModel.swift */; };
 		DA89FB826A07BEBEFEB99A55 /* TTSVoice.swift in Sources */ = {isa = PBXBuildFile; fileRef = FA81A3E966628D9D996A0411 /* TTSVoice.swift */; };
 		FF30B574C87DDF7D728F1968 /* TranscriptTimeline.swift in Sources */ = {isa = PBXBuildFile; fileRef = 20560614106F7BCCB0A61603 /* TranscriptTimeline.swift */; };
+		6E894ED27BCB305ABC198A61 /* AppUpdateChecker.swift in Sources */ = {isa = PBXBuildFile; fileRef = F9D6040034B0D9D4144E1FA9 /* AppUpdateChecker.swift */; };
 		FEC3341D6B0F5FEE06012A1B /* AudioCodec.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4C4F0C599B20120BC5A0754B /* AudioCodec.swift */; };
 		58E0CFB7EB1B0AC79523E3DA /* AudioPlayerManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 990251EB3148F92DC410F515 /* AudioPlayerManager.swift */; };
 		34CF8A6114377883B9E8AFAB /* GeminiTTSClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = BA327C760635A3E73F272C14 /* GeminiTTSClient.swift */; };
@@ -67,6 +68,7 @@
 		E2FCCFF5FA3FFB6B7D41D812 /* TTSModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "TTSModel.swift"; path = "GeminiTTS/Models/TTSModel.swift"; sourceTree = SOURCE_ROOT; };
 		FA81A3E966628D9D996A0411 /* TTSVoice.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "TTSVoice.swift"; path = "GeminiTTS/Models/TTSVoice.swift"; sourceTree = SOURCE_ROOT; };
 		20560614106F7BCCB0A61603 /* TranscriptTimeline.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "TranscriptTimeline.swift"; path = "GeminiTTS/Models/TranscriptTimeline.swift"; sourceTree = SOURCE_ROOT; };
+		F9D6040034B0D9D4144E1FA9 /* AppUpdateChecker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "AppUpdateChecker.swift"; path = "GeminiTTS/Services/AppUpdateChecker.swift"; sourceTree = SOURCE_ROOT; };
 		4C4F0C599B20120BC5A0754B /* AudioCodec.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "AudioCodec.swift"; path = "GeminiTTS/Services/AudioCodec.swift"; sourceTree = SOURCE_ROOT; };
 		990251EB3148F92DC410F515 /* AudioPlayerManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "AudioPlayerManager.swift"; path = "GeminiTTS/Services/AudioPlayerManager.swift"; sourceTree = SOURCE_ROOT; };
 		BA327C760635A3E73F272C14 /* GeminiTTSClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "GeminiTTSClient.swift"; path = "GeminiTTS/Services/GeminiTTSClient.swift"; sourceTree = SOURCE_ROOT; };
@@ -176,6 +178,7 @@
 		FA4BDCF3D49D2F396DD56B0B /* Services */ = {
 			isa = PBXGroup;
 			children = (
+				F9D6040034B0D9D4144E1FA9 /* AppUpdateChecker.swift */,
 				4C4F0C599B20120BC5A0754B /* AudioCodec.swift */,
 				990251EB3148F92DC410F515 /* AudioPlayerManager.swift */,
 				BA327C760635A3E73F272C14 /* GeminiTTSClient.swift */,
@@ -348,6 +351,7 @@
 				DB0EF65CD2F57DEF57CA3A8D /* TTSModel.swift in Sources */,
 				DA89FB826A07BEBEFEB99A55 /* TTSVoice.swift in Sources */,
 				FF30B574C87DDF7D728F1968 /* TranscriptTimeline.swift in Sources */,
+				6E894ED27BCB305ABC198A61 /* AppUpdateChecker.swift in Sources */,
 				FEC3341D6B0F5FEE06012A1B /* AudioCodec.swift in Sources */,
 				58E0CFB7EB1B0AC79523E3DA /* AudioPlayerManager.swift in Sources */,
 				34CF8A6114377883B9E8AFAB /* GeminiTTSClient.swift in Sources */,
