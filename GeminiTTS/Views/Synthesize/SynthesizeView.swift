@@ -94,7 +94,7 @@ struct SynthesizeView: View {
                         DraftResultCard(draft: draft, viewModel: viewModel) { playerItem = $0 }
                             .id("result")
                     }
-                    featuredVoices
+                    voiceLibrarySection
                 }
                 .padding(.horizontal, DS.Space.lg)
                 .padding(.top, DS.Space.sm)
@@ -301,10 +301,10 @@ struct SynthesizeView: View {
         }
     }
 
-    private var featuredVoices: some View {
+    private var voiceLibrarySection: some View {
         VStack(alignment: .leading, spacing: DS.Space.sm) {
             HStack {
-                Text("精选音色").font(.title3.bold()).accessibilityAddTraits(.isHeader)
+                Text("音色库").font(.title3.bold()).accessibilityAddTraits(.isHeader)
                 Spacer()
                 Button { open(.voice) } label: {
                     HStack(spacing: DS.Space.xs) {
@@ -315,13 +315,14 @@ struct SynthesizeView: View {
                 }
             }
             LazyVGrid(columns: [GridItem(typeSize.isAccessibilitySize ? .flexible() : .adaptive(minimum: 148), spacing: DS.Space.md)], spacing: DS.Space.md) {
-                ForEach(TTSVoice.allVoices.prefix(4)) { voice in
+                ForEach(viewModel.recentVoices(limit: 4)) { voice in
                     StudioVoiceTile(voice: voice, isSelected: voice == viewModel.selectedVoice) {
                         appState.stopVoicePreview()
                         viewModel.selectedVoice = voice
                     }
                 }
             }
+            .animation(reduceMotion ? nil : DS.Motion.quick, value: viewModel.recentVoiceNames)
             Label("内置音色可离线试听，不消耗 API 额度。", systemImage: "headphones")
                 .font(.caption).foregroundStyle(DS.ColorToken.textSecondary)
         }

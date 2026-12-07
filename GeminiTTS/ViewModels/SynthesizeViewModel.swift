@@ -23,13 +23,17 @@ final class SynthesizeViewModel: ObservableObject {
         }
     }
     @Published var selectedModel: GeminiTTSModel {
-        didSet { UserDefaults.standard.set(selectedModel.rawValue, forKey: Keys.model) }
+        didSet { defaults.set(selectedModel.rawValue, forKey: Keys.model) }
     }
     @Published var selectedVoice: TTSVoice {
-        didSet { UserDefaults.standard.set(selectedVoice.name, forKey: Keys.voice) }
+        didSet {
+            defaults.set(selectedVoice.name, forKey: Keys.voice)
+            recordRecentVoice(selectedVoice)
+        }
     }
+    @Published private(set) var recentVoiceNames: [String]
     @Published var selectedLanguage: TTSLanguage {
-        didSet { UserDefaults.standard.set(selectedLanguage.code, forKey: Keys.language) }
+        didSet { defaults.set(selectedLanguage.code, forKey: Keys.language) }
     }
     @Published var styleInstruction: String = ""
     @Published var detectedLanguageName: String?
@@ -39,6 +43,7 @@ final class SynthesizeViewModel: ObservableObject {
     @Published var errorMessage: String?
     @Published var latestDraft: SynthesizedDraft?
 
+    private let defaults: UserDefaults
     private var generationTask: Task<Void, Never>?
     private var generationID: UUID?
     private var languageSample = ""
@@ -46,18 +51,69 @@ final class SynthesizeViewModel: ObservableObject {
     private enum Keys {
         static let model = "gemini_tts_selected_model"
         static let voice = "gemini_tts_selected_voice"
+        static let recentVoices = "gemini_tts_recent_voices"
         static let language = "gemini_tts_selected_language"
     }
 
-    init() {
-        let modelRaw = UserDefaults.standard.string(forKey: Keys.model) ?? GeminiTTSModel.flash38.rawValue
+    init(defaults: UserDefaults = .standard) {
+        self.defaults = defaults
+        let modelRaw = defaults.string(forKey: Keys.model) ?? GeminiTTSModel.flash38.rawValue
         self.selectedModel = GeminiTTSModel(rawValue: modelRaw) ?? .flash38
 
-        let voiceName = UserDefaults.standard.string(forKey: Keys.voice) ?? TTSVoice.defaultVoice.name
-        self.selectedVoice = TTSVoice.voice(named: voiceName)
+        let voiceName = defaults.string(forKey: Keys.voice) ?? TTSVoice.defaultVoice.name
+        let initialVoice = TTSVoice.voice(named: voiceName)
+        self.selectedVoice = initialVoice
 
-        let langCode = UserDefaults.standard.string(forKey: Keys.language) ?? TTSLanguage.auto.code
+        let storedRecents = defaults.stringArray(forKey: Keys.recentVoices) ?? []
+        self.recentVoiceNames = Self.normalizedRecentVoiceNames(storedRecents, fallbackFirst: initialVoice.name)
+
+        let langCode = defaults.string(forKey: Keys.language) ?? TTSLanguage.auto.code
         self.selectedLanguage = TTSLanguage.language(forCode: langCode)
+    }
+
+    /// 按最近使用顺序返回首页展示的音色，不足数量时按官方列表顺延补齐
+    func recentVoices(limit: Int = 4) -> [TTSVoice] {
+        guard limit > 0 else { return [] }
+        var result: [TTSVoice] = []
+        var seen: Set<String> = []
+
+        for name in recentVoiceNames {
+            guard let voice = TTSVoice.allVoices.first(where: { $0.name.caseInsensitiveCompare(name) == .orderedSame }),
+                  seen.insert(voice.name).inserted else { continue }
+            result.append(voice)
+            if result.count == limit { return result }
+        }
+
+        for voice in TTSVoice.allVoices where seen.insert(voice.name).inserted {
+            result.append(voice)
+            if result.count == limit { break }
+        }
+        return result
+    }
+
+    func recordRecentVoice(_ voice: TTSVoice) {
+        var updated = recentVoiceNames.filter { $0.caseInsensitiveCompare(voice.name) != .orderedSame }
+        updated.insert(voice.name, at: 0)
+        if updated.count > TTSVoice.allVoices.count {
+            updated = Array(updated.prefix(TTSVoice.allVoices.count))
+        }
+        guard updated != recentVoiceNames else { return }
+        recentVoiceNames = updated
+        defaults.set(updated, forKey: Keys.recentVoices)
+    }
+
+    private static func normalizedRecentVoiceNames(_ raw: [String], fallbackFirst: String) -> [String] {
+        var result: [String] = []
+        var seen: Set<String> = []
+        for name in raw {
+            guard let voice = TTSVoice.allVoices.first(where: { $0.name.caseInsensitiveCompare(name) == .orderedSame }),
+                  seen.insert(voice.name).inserted else { continue }
+            result.append(voice.name)
+        }
+        if result.isEmpty {
+            result.append(fallbackFirst)
+        }
+        return result
     }
 
     var trimmedCharacterCount: Int {
@@ -165,6 +221,7 @@ final class SynthesizeViewModel: ObservableObject {
         errorMessage = nil
         isGenerating = true
         progressStatusText = "准备合成…"
+        recordRecentVoice(selectedVoice)
 
         let request = TTSRequestPayload(
             text: cleaned,
