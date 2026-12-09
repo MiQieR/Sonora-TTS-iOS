@@ -53,8 +53,10 @@ final class StylePresetStore: ObservableObject {
     @Published private(set) var presets: [StylePreset] = []
 
     private let storageKey = "gemini_tts_style_presets_v1"
+    private let defaults: UserDefaults
 
-    init() {
+    init(defaults: UserDefaults = .standard) {
+        self.defaults = defaults
         load()
     }
 
@@ -95,8 +97,13 @@ final class StylePresetStore: ObservableObject {
         persist()
     }
 
+    func replaceAll(_ newPresets: [StylePreset]) {
+        presets = newPresets
+        persist()
+    }
+
     private func load() {
-        guard let data = UserDefaults.standard.data(forKey: storageKey),
+        guard let data = defaults.data(forKey: storageKey),
               let decoded = try? JSONDecoder().decode([StylePreset].self, from: data) else {
             presets = StylePreset.defaults
             return
@@ -106,7 +113,7 @@ final class StylePresetStore: ObservableObject {
 
     private func persist() {
         if let data = try? JSONEncoder().encode(presets) {
-            UserDefaults.standard.set(data, forKey: storageKey)
+            defaults.set(data, forKey: storageKey)
         }
     }
 }

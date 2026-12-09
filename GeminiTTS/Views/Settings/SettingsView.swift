@@ -1,4 +1,5 @@
 import SwiftUI
+import UniformTypeIdentifiers
 
 struct SettingsView: View {
     @EnvironmentObject private var appState: AppState
@@ -10,9 +11,13 @@ struct SettingsView: View {
     @State private var testingID: UUID?
     @State private var isCheckingUpdate = false
     @State private var updateStatusText: String?
+    @State private var isShowingBackupImporter = false
+    @State private var isInspectingBackup = false
+    @State private var pendingExportPayload: ExportPayload?
+    @State private var activeImportReport: BackupInspectionReport?
 
     private enum SettingsSheet: Identifiable {
-        case add, edit(APIKeyItem), batch, server, update(AppUpdateInfo)
+        case add, edit(APIKeyItem), batch, server, update(AppUpdateInfo), exportData, importData(BackupInspectionReport)
         var id: String {
             switch self {
             case .add: "add"
@@ -20,6 +25,8 @@ struct SettingsView: View {
             case .batch: "batch"
             case .server: "server"
             case .update(let info): "update-\(info.id)"
+            case .exportData: "exportData"
+            case .importData(let report): "importData-\(report.id.uuidString)"
             }
         }
     }
@@ -89,6 +96,36 @@ struct SettingsView: View {
                 .listRowBackground(DS.ColorToken.surface)
 
                 Section {
+                    Button { sheet = .exportData } label: {
+                        LabeledContent {
+                            Image(systemName: "chevron.right")
+                                .font(.caption2)
+                                .foregroundStyle(.secondary)
+                        } label: {
+                            Label("导出数据", systemImage: "square.and.arrow.up")
+                                .foregroundStyle(.primary)
+                        }
+                    }
+                    Button { isShowingBackupImporter = true } label: {
+                        LabeledContent {
+                            if isInspectingBackup {
+                                ProgressView()
+                                    .controlSize(.small)
+                            } else {
+                                Image(systemName: "chevron.right")
+                                    .font(.caption2)
+                                    .foregroundStyle(.secondary)
+                            }
+                        } label: {
+                            Label("导入数据", systemImage: "square.and.arrow.down")
+                                .foregroundStyle(.primary)
+                        }
+                    }
+                    .disabled(isInspectingBackup)
+                } header: { StudioPanelTitle(title: "数据备份", symbol: "archivebox") }
+                .listRowBackground(DS.ColorToken.surface)
+
+                Section {
                     if let version = Self.appVersion, let build = Self.appBuild {
                         LabeledContent("应用版本", value: "\(version) (\(build))")
                     }
@@ -136,7 +173,16 @@ struct SettingsView: View {
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 if appState.shouldShowMiniPlayer { MiniPlayerBar() }
             }
-            .sheet(item: $sheet) { destination in
+            .sheet(item: $sheet, onDismiss: {
+                if let payload = pendingExportPayload {
+                    pendingExportPayload = nil
+                    appState.activeExportPayload = payload
+                }
+                if let report = activeImportReport {
+                    activeImportReport = nil
+                    report.cleanup()
+                }
+            }) { destination in
                 Group {
                     switch destination {
                     case .add: KeyEditorSheet(existing: nil)
@@ -145,11 +191,24 @@ struct SettingsView: View {
                     case .server: BaseURLEditorSheet(baseURL: $appState.customBaseURL)
                     case .update(let info):
                         UpdateAvailableSheet(info: info)
+                    case .exportData:
+                        ExportDataSheet { payload in
+                            pendingExportPayload = payload
+                        }
+                    case .importData(let report):
+                        ImportDataSheet(report: report)
                     }
                 }
                 .presentationDetents([.medium, .large])
                 .presentationDragIndicator(.visible)
                 .preferredColorScheme(appState.appearanceMode.colorScheme)
+            }
+            .fileImporter(
+                isPresented: $isShowingBackupImporter,
+                allowedContentTypes: [.zip],
+                allowsMultipleSelection: false
+            ) { result in
+                handleBackupFileSelection(result)
             }
             .alert("删除 API 密钥？", isPresented: Binding(
                 get: { deleteKey != nil },
@@ -169,6 +228,42 @@ struct SettingsView: View {
     private static let sampleCount = VoiceSampleService.bundledVoiceCount()
     private static let appVersion = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String
     private static let appBuild = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String
+
+    private func handleBackupFileSelection(_ result: Result<[URL], Error>) {
+        guard !isInspectingBackup else { return }
+        switch result {
+        case .failure(let error):
+            appState.showToast("无法读取备份文件：\(error.localizedDescription)", style: .error)
+        case .success(let urls):
+            guard let sourceURL = urls.first else { return }
+            let didAccess = sourceURL.startAccessingSecurityScopedResource()
+            let tempCopy = FileManager.default.temporaryDirectory
+                .appendingPathComponent("Sonora_Import_\(UUID().uuidString).zip")
+            do {
+                try FileManager.default.copyItem(at: sourceURL, to: tempCopy)
+                if didAccess { sourceURL.stopAccessingSecurityScopedResource() }
+            } catch {
+                if didAccess { sourceURL.stopAccessingSecurityScopedResource() }
+                appState.showToast("无法读取备份文件：\(error.localizedDescription)", style: .error)
+                return
+            }
+
+            isInspectingBackup = true
+            Task {
+                defer {
+                    isInspectingBackup = false
+                    try? FileManager.default.removeItem(at: tempCopy)
+                }
+                do {
+                    let report = try await AppBackupService(appState: appState).inspectBackup(at: tempCopy)
+                    activeImportReport = report
+                    sheet = .importData(report)
+                } catch {
+                    appState.showToast(error.localizedDescription, style: .error)
+                }
+            }
+        }
+    }
 
     private func checkForUpdates() {
         guard !isCheckingUpdate else { return }

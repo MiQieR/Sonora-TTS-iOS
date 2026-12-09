@@ -47,6 +47,7 @@ final class SynthesizeViewModel: ObservableObject {
     private var generationTask: Task<Void, Never>?
     private var generationID: UUID?
     private var languageSample = ""
+    private var restoreObserver: NSObjectProtocol?
 
     private enum Keys {
         static let model = "gemini_tts_selected_model"
@@ -69,6 +70,48 @@ final class SynthesizeViewModel: ObservableObject {
 
         let langCode = defaults.string(forKey: Keys.language) ?? TTSLanguage.auto.code
         self.selectedLanguage = TTSLanguage.language(forCode: langCode)
+
+        self.restoreObserver = NotificationCenter.default.addObserver(
+            forName: .sonoraDataDidRestore,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                self?.reloadPreferences()
+            }
+        }
+    }
+
+    deinit {
+        if let restoreObserver {
+            NotificationCenter.default.removeObserver(restoreObserver)
+        }
+    }
+
+    func reloadPreferences() {
+        let modelRaw = defaults.string(forKey: Keys.model) ?? GeminiTTSModel.flash38.rawValue
+        let restoredModel = GeminiTTSModel(rawValue: modelRaw) ?? .flash38
+        if selectedModel != restoredModel {
+            selectedModel = restoredModel
+        }
+
+        let voiceName = defaults.string(forKey: Keys.voice) ?? TTSVoice.defaultVoice.name
+        let restoredVoice = TTSVoice.voice(named: voiceName)
+        let storedRecents = defaults.stringArray(forKey: Keys.recentVoices) ?? []
+        let restoredRecents = Self.normalizedRecentVoiceNames(storedRecents, fallbackFirst: restoredVoice.name)
+        if selectedVoice != restoredVoice {
+            selectedVoice = restoredVoice
+        }
+        if recentVoiceNames != restoredRecents {
+            recentVoiceNames = restoredRecents
+            defaults.set(restoredRecents, forKey: Keys.recentVoices)
+        }
+
+        let langCode = defaults.string(forKey: Keys.language) ?? TTSLanguage.auto.code
+        let restoredLanguage = TTSLanguage.language(forCode: langCode)
+        if selectedLanguage != restoredLanguage {
+            selectedLanguage = restoredLanguage
+        }
     }
 
     /// 按最近使用顺序返回首页展示的音色，不足数量时按官方列表顺延补齐

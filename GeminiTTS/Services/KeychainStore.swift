@@ -195,6 +195,78 @@ final class APIKeyStore: ObservableObject {
         saveMetadata()
     }
 
+    struct BackupKeyRecord {
+        let id: UUID
+        let label: String
+        let rawKey: String
+        let isEnabled: Bool
+        let createdAt: Date
+    }
+
+    /// 从备份恢复 API 密钥；replaceExisting 为 true 时替换现有列表，否则按密钥值去重合并
+    func restoreBackupKeys(_ incoming: [BackupKeyRecord], replaceExisting: Bool) throws -> (imported: Int, skipped: Int) {
+        var existingIDs = Set(keys.map(\.id))
+        var seenSecrets: Set<String> = replaceExisting ? [] : Set(keys.compactMap { secret(for: $0.id) })
+        var addedItems: [APIKeyItem] = []
+        var skipped = 0
+
+        do {
+            for record in incoming {
+                let raw = record.rawKey.trimmingCharacters(in: .whitespacesAndNewlines)
+                guard !raw.isEmpty else {
+                    skipped += 1
+                    continue
+                }
+                guard seenSecrets.insert(raw).inserted else {
+                    skipped += 1
+                    continue
+                }
+
+                // 避免与现有或其他条目的 Keychain account UUID 冲突
+                var targetID = record.id
+                if existingIDs.contains(targetID) || addedItems.contains(where: { $0.id == targetID }) {
+                    targetID = UUID()
+                }
+                existingIDs.insert(targetID)
+
+                let trimmedLabel = record.label.trimmingCharacters(in: .whitespacesAndNewlines)
+                let fallbackIndex = (replaceExisting ? 0 : keys.count) + addedItems.count + 1
+                let item = APIKeyItem(
+                    id: targetID,
+                    label: trimmedLabel.isEmpty ? "Key \(fallbackIndex)" : trimmedLabel,
+                    rawKey: raw,
+                    isEnabled: record.isEnabled,
+                    lastStatus: .untested,
+                    lastErrorMessage: nil,
+                    lastUsedAt: nil,
+                    createdAt: record.createdAt
+                )
+                try KeychainStore.save(key: raw, for: item.id)
+                addedItems.append(item)
+            }
+        } catch {
+            for item in addedItems {
+                try? KeychainStore.delete(for: item.id)
+            }
+            throw error
+        }
+
+        if replaceExisting {
+            let oldIDs = keys.map(\.id)
+            let newIDs = Set(addedItems.map(\.id))
+            keys = addedItems
+            saveMetadata()
+            for oldID in oldIDs where !newIDs.contains(oldID) {
+                try? KeychainStore.delete(for: oldID)
+            }
+        } else {
+            keys.append(contentsOf: addedItems)
+            saveMetadata()
+        }
+
+        return (addedItems.count, skipped)
+    }
+
     private func loadMetadata() {
         guard let data = defaults.data(forKey: metadataKey),
               let decoded = try? JSONDecoder().decode([APIKeyItem].self, from: data) else {

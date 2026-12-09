@@ -18,6 +18,7 @@
 		DB0EF65CD2F57DEF57CA3A8D /* TTSModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = E2FCCFF5FA3FFB6B7D41D812 /* TTSModel.swift */; };
 		DA89FB826A07BEBEFEB99A55 /* TTSVoice.swift in Sources */ = {isa = PBXBuildFile; fileRef = FA81A3E966628D9D996A0411 /* TTSVoice.swift */; };
 		FF30B574C87DDF7D728F1968 /* TranscriptTimeline.swift in Sources */ = {isa = PBXBuildFile; fileRef = 20560614106F7BCCB0A61603 /* TranscriptTimeline.swift */; };
+		A3014B4348DC0AC67DCAC9D5 /* AppBackupService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 382C670D40B19CFA891A096D /* AppBackupService.swift */; };
 		6E894ED27BCB305ABC198A61 /* AppUpdateChecker.swift in Sources */ = {isa = PBXBuildFile; fileRef = F9D6040034B0D9D4144E1FA9 /* AppUpdateChecker.swift */; };
 		FEC3341D6B0F5FEE06012A1B /* AudioCodec.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4C4F0C599B20120BC5A0754B /* AudioCodec.swift */; };
 		58E0CFB7EB1B0AC79523E3DA /* AudioPlayerManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 990251EB3148F92DC410F515 /* AudioPlayerManager.swift */; };
@@ -25,6 +26,7 @@
 		25B47A2B8F8F6584E5A3E485 /* KeychainStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 89167BC031535126265FE1A6 /* KeychainStore.swift */; };
 		08631F422F46EAE8630FA561 /* SpeechLibraryStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 49B2244944BEBBBCD47DCA19 /* SpeechLibraryStore.swift */; };
 		3F1AA8FE6D571DE6CE29E9BC /* VoiceSampleService.swift in Sources */ = {isa = PBXBuildFile; fileRef = C6530A7199A4B498CBB8AD97 /* VoiceSampleService.swift */; };
+		E0166B74425EFA879ED85C4C /* ZIPArchive.swift in Sources */ = {isa = PBXBuildFile; fileRef = 52A140CFC92279CF2F6BC4D6 /* ZIPArchive.swift */; };
 		3A63BE8DC652002F315F5F4E /* AppState.swift in Sources */ = {isa = PBXBuildFile; fileRef = EB44D47398C30E5F70FA764B /* AppState.swift */; };
 		D2DE22BB8C0F8A30B4B30786 /* SynthesizeViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6D658267F50B1FD47E682FD2 /* SynthesizeViewModel.swift */; };
 		0E00564D07B7F8A757B05B48 /* LongTextEditor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 82B7368E2CD3883149010A54 /* LongTextEditor.swift */; };
@@ -32,6 +34,7 @@
 		374936A8ADC0D65A99C7709E /* AudioPlayerDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 79A8617D0E2B3299F0596A0E /* AudioPlayerDetailView.swift */; };
 		109257688A1B1E7D084C7B1A /* LibraryView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 14A6F68C6F36400BDD82B433 /* LibraryView.swift */; };
 		81A37C73B3CBA215D4AD3E7F /* RootTabView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 81A0B7619DDE3CFF54CFACEE /* RootTabView.swift */; };
+		708153CEFD97D38A304C8981 /* DataBackupSheets.swift in Sources */ = {isa = PBXBuildFile; fileRef = 433215AA8A93C58AFDEEF707 /* DataBackupSheets.swift */; };
 		05E145BD78F2726D2532BD9C /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0B65048CF26D01ACFAD7F363 /* SettingsView.swift */; };
 		64686624941A47A70DD50AD3 /* StylePresetManagerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A72518BE75FF6529BBD1E24 /* StylePresetManagerView.swift */; };
 		050612F656BB383376ACE07C /* LanguagePickerSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 52E84F1EB6D174015F9AD35A /* LanguagePickerSheet.swift */; };
@@ -68,6 +71,7 @@
 		E2FCCFF5FA3FFB6B7D41D812 /* TTSModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "TTSModel.swift"; path = "GeminiTTS/Models/TTSModel.swift"; sourceTree = SOURCE_ROOT; };
 		FA81A3E966628D9D996A0411 /* TTSVoice.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "TTSVoice.swift"; path = "GeminiTTS/Models/TTSVoice.swift"; sourceTree = SOURCE_ROOT; };
 		20560614106F7BCCB0A61603 /* TranscriptTimeline.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "TranscriptTimeline.swift"; path = "GeminiTTS/Models/TranscriptTimeline.swift"; sourceTree = SOURCE_ROOT; };
+		382C670D40B19CFA891A096D /* AppBackupService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "AppBackupService.swift"; path = "GeminiTTS/Services/AppBackupService.swift"; sourceTree = SOURCE_ROOT; };
 		F9D6040034B0D9D4144E1FA9 /* AppUpdateChecker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "AppUpdateChecker.swift"; path = "GeminiTTS/Services/AppUpdateChecker.swift"; sourceTree = SOURCE_ROOT; };
 		4C4F0C599B20120BC5A0754B /* AudioCodec.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "AudioCodec.swift"; path = "GeminiTTS/Services/AudioCodec.swift"; sourceTree = SOURCE_ROOT; };
 		990251EB3148F92DC410F515 /* AudioPlayerManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "AudioPlayerManager.swift"; path = "GeminiTTS/Services/AudioPlayerManager.swift"; sourceTree = SOURCE_ROOT; };
@@ -75,6 +79,7 @@
 		89167BC031535126265FE1A6 /* KeychainStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "KeychainStore.swift"; path = "GeminiTTS/Services/KeychainStore.swift"; sourceTree = SOURCE_ROOT; };
 		49B2244944BEBBBCD47DCA19 /* SpeechLibraryStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "SpeechLibraryStore.swift"; path = "GeminiTTS/Services/SpeechLibraryStore.swift"; sourceTree = SOURCE_ROOT; };
 		C6530A7199A4B498CBB8AD97 /* VoiceSampleService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "VoiceSampleService.swift"; path = "GeminiTTS/Services/VoiceSampleService.swift"; sourceTree = SOURCE_ROOT; };
+		52A140CFC92279CF2F6BC4D6 /* ZIPArchive.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "ZIPArchive.swift"; path = "GeminiTTS/Services/ZIPArchive.swift"; sourceTree = SOURCE_ROOT; };
 		EB44D47398C30E5F70FA764B /* AppState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "AppState.swift"; path = "GeminiTTS/ViewModels/AppState.swift"; sourceTree = SOURCE_ROOT; };
 		6D658267F50B1FD47E682FD2 /* SynthesizeViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "SynthesizeViewModel.swift"; path = "GeminiTTS/ViewModels/SynthesizeViewModel.swift"; sourceTree = SOURCE_ROOT; };
 		82B7368E2CD3883149010A54 /* LongTextEditor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "LongTextEditor.swift"; path = "GeminiTTS/Views/Components/LongTextEditor.swift"; sourceTree = SOURCE_ROOT; };
@@ -82,6 +87,7 @@
 		79A8617D0E2B3299F0596A0E /* AudioPlayerDetailView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "AudioPlayerDetailView.swift"; path = "GeminiTTS/Views/Library/AudioPlayerDetailView.swift"; sourceTree = SOURCE_ROOT; };
 		14A6F68C6F36400BDD82B433 /* LibraryView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "LibraryView.swift"; path = "GeminiTTS/Views/Library/LibraryView.swift"; sourceTree = SOURCE_ROOT; };
 		81A0B7619DDE3CFF54CFACEE /* RootTabView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "RootTabView.swift"; path = "GeminiTTS/Views/RootTabView.swift"; sourceTree = SOURCE_ROOT; };
+		433215AA8A93C58AFDEEF707 /* DataBackupSheets.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "DataBackupSheets.swift"; path = "GeminiTTS/Views/Settings/DataBackupSheets.swift"; sourceTree = SOURCE_ROOT; };
 		0B65048CF26D01ACFAD7F363 /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "SettingsView.swift"; path = "GeminiTTS/Views/Settings/SettingsView.swift"; sourceTree = SOURCE_ROOT; };
 		9A72518BE75FF6529BBD1E24 /* StylePresetManagerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "StylePresetManagerView.swift"; path = "GeminiTTS/Views/Settings/StylePresetManagerView.swift"; sourceTree = SOURCE_ROOT; };
 		52E84F1EB6D174015F9AD35A /* LanguagePickerSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "LanguagePickerSheet.swift"; path = "GeminiTTS/Views/Synthesize/LanguagePickerSheet.swift"; sourceTree = SOURCE_ROOT; };
@@ -178,6 +184,7 @@
 		FA4BDCF3D49D2F396DD56B0B /* Services */ = {
 			isa = PBXGroup;
 			children = (
+				382C670D40B19CFA891A096D /* AppBackupService.swift */,
 				F9D6040034B0D9D4144E1FA9 /* AppUpdateChecker.swift */,
 				4C4F0C599B20120BC5A0754B /* AudioCodec.swift */,
 				990251EB3148F92DC410F515 /* AudioPlayerManager.swift */,
@@ -185,6 +192,7 @@
 				89167BC031535126265FE1A6 /* KeychainStore.swift */,
 				49B2244944BEBBBCD47DCA19 /* SpeechLibraryStore.swift */,
 				C6530A7199A4B498CBB8AD97 /* VoiceSampleService.swift */,
+				52A140CFC92279CF2F6BC4D6 /* ZIPArchive.swift */,
 			);
 			name = "Services";
 			sourceTree = "<group>";
@@ -231,6 +239,7 @@
 		9F8EE2A582A921572DD06971 /* Settings */ = {
 			isa = PBXGroup;
 			children = (
+				433215AA8A93C58AFDEEF707 /* DataBackupSheets.swift */,
 				0B65048CF26D01ACFAD7F363 /* SettingsView.swift */,
 				9A72518BE75FF6529BBD1E24 /* StylePresetManagerView.swift */,
 			);
@@ -351,6 +360,7 @@
 				DB0EF65CD2F57DEF57CA3A8D /* TTSModel.swift in Sources */,
 				DA89FB826A07BEBEFEB99A55 /* TTSVoice.swift in Sources */,
 				FF30B574C87DDF7D728F1968 /* TranscriptTimeline.swift in Sources */,
+				A3014B4348DC0AC67DCAC9D5 /* AppBackupService.swift in Sources */,
 				6E894ED27BCB305ABC198A61 /* AppUpdateChecker.swift in Sources */,
 				FEC3341D6B0F5FEE06012A1B /* AudioCodec.swift in Sources */,
 				58E0CFB7EB1B0AC79523E3DA /* AudioPlayerManager.swift in Sources */,
@@ -358,6 +368,7 @@
 				25B47A2B8F8F6584E5A3E485 /* KeychainStore.swift in Sources */,
 				08631F422F46EAE8630FA561 /* SpeechLibraryStore.swift in Sources */,
 				3F1AA8FE6D571DE6CE29E9BC /* VoiceSampleService.swift in Sources */,
+				E0166B74425EFA879ED85C4C /* ZIPArchive.swift in Sources */,
 				3A63BE8DC652002F315F5F4E /* AppState.swift in Sources */,
 				D2DE22BB8C0F8A30B4B30786 /* SynthesizeViewModel.swift in Sources */,
 				0E00564D07B7F8A757B05B48 /* LongTextEditor.swift in Sources */,
@@ -365,6 +376,7 @@
 				374936A8ADC0D65A99C7709E /* AudioPlayerDetailView.swift in Sources */,
 				109257688A1B1E7D084C7B1A /* LibraryView.swift in Sources */,
 				81A37C73B3CBA215D4AD3E7F /* RootTabView.swift in Sources */,
+				708153CEFD97D38A304C8981 /* DataBackupSheets.swift in Sources */,
 				05E145BD78F2726D2532BD9C /* SettingsView.swift in Sources */,
 				64686624941A47A70DD50AD3 /* StylePresetManagerView.swift in Sources */,
 				050612F656BB383376ACE07C /* LanguagePickerSheet.swift in Sources */,

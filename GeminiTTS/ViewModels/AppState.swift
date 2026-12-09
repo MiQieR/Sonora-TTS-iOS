@@ -1,6 +1,10 @@
 import Foundation
 import SwiftUI
 
+extension Notification.Name {
+    static let sonoraDataDidRestore = Notification.Name("com.sonora.tts.dataDidRestore")
+}
+
 enum AppTab: Int, Hashable {
     case synthesize = 0
     case library = 1
@@ -55,11 +59,12 @@ final class AppState: ObservableObject {
 
     let apiKeyStore: APIKeyStore
     let libraryStore: SpeechLibraryStore
-    let stylePresetStore = StylePresetStore()
+    let stylePresetStore: StylePresetStore
     let audioPlayer: AudioPlayerManager
     let voiceSampleService = VoiceSampleService()
     let ttsClient: GeminiTTSClient
-    private let defaults: UserDefaults
+    let userDefaults: UserDefaults
+    private var defaults: UserDefaults { userDefaults }
 
     private var toastDismissTask: Task<Void, Never>?
     private var sampleTask: Task<Void, Never>?
@@ -72,9 +77,10 @@ final class AppState: ObservableObject {
     }
 
     init(defaults: UserDefaults = .standard, libraryStore: SpeechLibraryStore? = nil, ttsClient: GeminiTTSClient = GeminiTTSClient()) {
-        self.defaults = defaults
+        self.userDefaults = defaults
         self.apiKeyStore = APIKeyStore(defaults: defaults)
         self.libraryStore = libraryStore ?? SpeechLibraryStore()
+        self.stylePresetStore = StylePresetStore(defaults: defaults)
         self.ttsClient = ttsClient
         self.audioPlayer = AudioPlayerManager(defaults: defaults)
         let rawAppearance = defaults.string(forKey: Keys.appearanceMode) ?? AppAppearanceMode.system.rawValue

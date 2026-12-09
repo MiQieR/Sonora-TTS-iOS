@@ -104,6 +104,90 @@ final class SpeechLibraryStore: ObservableObject {
         items.reduce(Int64(0)) { $0 + $1.fileSizeBytes }
     }
 
+    /// 从备份恢复语音库条目与音频文件；replaceExisting 为 true 时替换现有语音库，否则按 ID 去重合并
+    func restoreBackupItems(
+        _ incoming: [(item: GeneratedSpeechItem, sourceAudioURL: URL)],
+        replaceExisting: Bool
+    ) throws -> (imported: Int, skipped: Int) {
+        let fm = FileManager.default
+        let existingIDs = replaceExisting ? Set<UUID>() : Set(items.map(\.id))
+        var seenIDs = existingIDs
+        var restoredItems: [GeneratedSpeechItem] = []
+        var writtenAudioURLs: [URL] = []
+        var skipped = 0
+
+        do {
+            for entry in incoming {
+                guard fm.fileExists(atPath: entry.sourceAudioURL.path) else {
+                    skipped += 1
+                    continue
+                }
+                guard seenIDs.insert(entry.item.id).inserted else {
+                    skipped += 1
+                    continue
+                }
+
+                let safeExt = entry.sourceAudioURL.pathExtension.isEmpty ? "wav" : entry.sourceAudioURL.pathExtension.lowercased()
+                let fileName = "\(entry.item.id.uuidString).\(safeExt)"
+                let targetURL = audioDirectory.appendingPathComponent(fileName)
+                let stagedURL = audioDirectory.appendingPathComponent(".\(UUID().uuidString).tmp")
+
+                try fm.copyItem(at: entry.sourceAudioURL, to: stagedURL)
+                if fm.fileExists(atPath: targetURL.path) {
+                    _ = try fm.replaceItemAt(targetURL, withItemAt: stagedURL)
+                } else {
+                    try fm.moveItem(at: stagedURL, to: targetURL)
+                }
+                writtenAudioURLs.append(targetURL)
+
+                let fileSize = (try? fm.attributesOfItem(atPath: targetURL.path)[.size] as? NSNumber)?.int64Value ?? entry.item.fileSizeBytes
+                let normalized = GeneratedSpeechItem(
+                    id: entry.item.id,
+                    title: entry.item.title,
+                    originalText: entry.item.originalText,
+                    modelID: entry.item.modelID,
+                    modelName: entry.item.modelName,
+                    voiceName: entry.item.voiceName,
+                    languageName: entry.item.languageName,
+                    styleInstruction: entry.item.styleInstruction,
+                    audioFileName: fileName,
+                    durationSeconds: entry.item.durationSeconds,
+                    fileSizeBytes: fileSize,
+                    createdAt: entry.item.createdAt,
+                    isFavorite: entry.item.isFavorite,
+                    usedKeyLabel: entry.item.usedKeyLabel,
+                    chunkCount: entry.item.chunkCount
+                )
+                restoredItems.append(normalized)
+            }
+
+            let merged: [GeneratedSpeechItem]
+            if replaceExisting {
+                merged = restoredItems.sorted(by: { $0.createdAt > $1.createdAt })
+            } else {
+                merged = (items + restoredItems).sorted(by: { $0.createdAt > $1.createdAt })
+            }
+
+            let previousItems = items
+            try writeMetadata(merged)
+            items = merged
+
+            if replaceExisting {
+                let keptFiles = Set(merged.map(\.audioFileName))
+                for old in previousItems where !keptFiles.contains(old.audioFileName) {
+                    try? fm.removeItem(at: audioDirectory.appendingPathComponent(old.audioFileName))
+                }
+            }
+        } catch {
+            for url in writtenAudioURLs {
+                try? fm.removeItem(at: url)
+            }
+            throw error
+        }
+
+        return (restoredItems.count, skipped)
+    }
+
     private func load() {
         guard let data = try? Data(contentsOf: metadataURL) else { return }
         let decoder = JSONDecoder()

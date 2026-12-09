@@ -786,6 +786,360 @@ final class GeminiTTSTests: XCTestCase {
             XCTAssertEqual(error, .rateLimited)
         }
     }
+
+    func testZIPArchiveRoundTripAndRejectsCorruptedOrUnsafePaths() throws {
+        let fm = FileManager.default
+        let root = fm.temporaryDirectory.appendingPathComponent("zip_test_\(UUID().uuidString)", isDirectory: true)
+        let source = root.appendingPathComponent("src", isDirectory: true)
+        let extracted = root.appendingPathComponent("out", isDirectory: true)
+        let archiveURL = root.appendingPathComponent("backup.zip")
+        try fm.createDirectory(at: source.appendingPathComponent("中文目录/sub", isDirectory: true), withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: root) }
+
+        let jsonPayload = Data(#"{"hello":"世界","items":[1,2,3,4,5,6,7,8,9,10]}"#.utf8)
+        let wavPayload = AudioCodec.encodeWAV(pcmData: Data((0..<4800).map { UInt8($0 % 251) }))
+        let tinyPayload = Data("ok".utf8)
+        try jsonPayload.write(to: source.appendingPathComponent("manifest.json"))
+        try wavPayload.write(to: source.appendingPathComponent("中文目录/sub/测试语音.wav"))
+        try tinyPayload.write(to: source.appendingPathComponent("tiny.txt"))
+
+        try ZIPArchive.createArchive(from: source, to: archiveURL)
+        try ZIPArchive.extractArchive(at: archiveURL, to: extracted)
+
+        XCTAssertEqual(try Data(contentsOf: extracted.appendingPathComponent("manifest.json")), jsonPayload)
+        XCTAssertEqual(try Data(contentsOf: extracted.appendingPathComponent("中文目录/sub/测试语音.wav")), wavPayload)
+        XCTAssertEqual(try Data(contentsOf: extracted.appendingPathComponent("tiny.txt")), tinyPayload)
+
+        // 篡改 ZIP 内文件内容字节，应触发 CRC-32 或解压校验失败
+        var tampered = try Data(contentsOf: archiveURL)
+        let corruptIndex = min(45, tampered.count - 25)
+        tampered[corruptIndex] ^= 0xFF
+        let tamperedURL = root.appendingPathComponent("tampered.zip")
+        try tampered.write(to: tamperedURL)
+        XCTAssertThrowsError(try ZIPArchive.extractArchive(at: tamperedURL, to: root.appendingPathComponent("tampered_out")))
+
+        // 构造含 "../evil.txt" 的路径穿越条目，应被拒绝
+        let evilZipURL = root.appendingPathComponent("evil.zip")
+        try Self.makeSingleEntryStoreZIP(entryName: "../evil.txt", content: Data("boom".utf8)).write(to: evilZipURL)
+        do {
+            try ZIPArchive.extractArchive(at: evilZipURL, to: root.appendingPathComponent("evil_out"))
+            XCTFail("Expected unsafeEntryPath error")
+        } catch let error as ZIPArchiveError {
+            XCTAssertEqual(error, .unsafeEntryPath("../evil.txt"))
+        }
+    }
+
+    @MainActor
+    func testBackupExportOmitsAPIKeysByDefaultAndRestoresSettingsAndLibrary() async throws {
+        let fm = FileManager.default
+        let srcSuite = "backup_src_\(UUID().uuidString)"
+        let dstSuite = "backup_dst_\(UUID().uuidString)"
+        let srcDefaults = try XCTUnwrap(UserDefaults(suiteName: srcSuite))
+        let dstDefaults = try XCTUnwrap(UserDefaults(suiteName: dstSuite))
+        let workDir = fm.temporaryDirectory.appendingPathComponent("backup_roundtrip_\(UUID().uuidString)", isDirectory: true)
+        let srcLibDir = workDir.appendingPathComponent("src_lib", isDirectory: true)
+        let dstLibDir = workDir.appendingPathComponent("dst_lib", isDirectory: true)
+        let outDir = workDir.appendingPathComponent("out", isDirectory: true)
+
+        let srcState = AppState(defaults: srcDefaults, libraryStore: SpeechLibraryStore(baseDirectory: srcLibDir))
+        let dstState = AppState(defaults: dstDefaults, libraryStore: SpeechLibraryStore(baseDirectory: dstLibDir))
+        defer {
+            for k in srcState.apiKeyStore.keys { try? srcState.apiKeyStore.delete(id: k.id) }
+            for k in dstState.apiKeyStore.keys { try? dstState.apiKeyStore.delete(id: k.id) }
+            srcDefaults.removePersistentDomain(forName: srcSuite)
+            dstDefaults.removePersistentDomain(forName: dstSuite)
+            try? fm.removeItem(at: workDir)
+        }
+
+        // 配置源数据：设置、语气样板、最近音色、API 密钥（默认不导出）、2 条语音
+        srcState.appearanceMode = .dark
+        srcState.customBaseURL = "https://proxy.example.org/gemini"
+        srcState.exportFormat = .m4a
+        srcState.autoSaveToLibrary = false
+        srcState.audioPlayer.playbackRate = 1.5
+        srcDefaults.set(20.0, forKey: "gemini_tts_reader_font_size")
+        let customPreset = try XCTUnwrap(srcState.stylePresetStore.add(name: "有声书", instruction: "娓娓道来，节奏平稳"))
+
+        let srcVM = SynthesizeViewModel(defaults: srcDefaults)
+        srcVM.selectedModel = .pro25
+        srcVM.selectedVoice = TTSVoice.voice(named: "Aoede")
+        srcVM.selectedVoice = TTSVoice.voice(named: "Fenrir")
+        srcVM.selectedLanguage = TTSLanguage.language(forCode: "zh-CN")
+
+        _ = try srcState.apiKeyStore.addKey(label: "私密密钥", rawKey: "SECRET_\(UUID().uuidString)")
+        let wav1 = AudioCodec.encodeWAV(pcmData: Data(repeating: 0x1A, count: 4800))
+        let wav2 = AudioCodec.encodeWAV(pcmData: Data(repeating: 0x2B, count: 9600))
+        let item1 = try srcState.libraryStore.saveNewSpeech(
+            wavData: wav1, originalText: "第一条语音内容", model: .flash38, voice: TTSVoice.voice(named: "Fenrir"),
+            languageDisplayName: "中文", styleInstruction: "自然", durationSeconds: 1.0, usedKeyLabel: "私密密钥", chunkCount: 1
+        )
+        let item2 = try srcState.libraryStore.saveNewSpeech(
+            wavData: wav2, originalText: "第二条语音内容", model: .pro25, voice: TTSVoice.voice(named: "Aoede"),
+            languageDisplayName: "中文", styleInstruction: nil, durationSeconds: 2.0, usedKeyLabel: "私密密钥", chunkCount: 1
+        )
+
+        let srcService = AppBackupService(appState: srcState, bundle: Bundle(for: AudioPlayerManager.self))
+        XCTAssertFalse(srcService.defaultExportSelection.contains(APIKeyBackupModule.moduleID))
+        XCTAssertTrue(srcService.defaultExportSelection.contains(SettingsBackupModule.moduleID))
+        XCTAssertTrue(srcService.defaultExportSelection.contains(SpeechLibraryBackupModule.moduleID))
+
+        let zipURL = try await srcService.exportBackup(selectedModuleIDs: srcService.defaultExportSelection, outputDirectory: outDir)
+        XCTAssertTrue(fm.fileExists(atPath: zipURL.path))
+
+        // 在目标端挂载 SynthesizeViewModel 验证恢复后实时刷新
+        let dstVM = SynthesizeViewModel(defaults: dstDefaults)
+        let dstService = AppBackupService(appState: dstState, bundle: Bundle(for: AudioPlayerManager.self))
+        let report = try await dstService.inspectBackup(at: zipURL)
+        defer { report.cleanup() }
+
+        XCTAssertEqual(Set(report.supportedModules.map(\.id)), [SettingsBackupModule.moduleID, SpeechLibraryBackupModule.moduleID])
+        XCTAssertTrue(report.unsupportedModules.isEmpty)
+
+        let restoreResult = try dstService.restoreBackup(
+            from: report,
+            selectedModuleIDs: Set(report.supportedModules.map(\.id)),
+            strategy: .merge
+        )
+        XCTAssertEqual(restoreResult.results.count, 2)
+
+        // 验证设置与语气样板恢复
+        XCTAssertEqual(dstState.appearanceMode, .dark)
+        XCTAssertEqual(dstState.customBaseURL, "https://proxy.example.org/gemini")
+        XCTAssertEqual(dstState.exportFormat, .m4a)
+        XCTAssertFalse(dstState.autoSaveToLibrary)
+        XCTAssertEqual(dstState.audioPlayer.playbackRate, 1.5)
+        XCTAssertEqual(dstDefaults.double(forKey: "gemini_tts_reader_font_size"), 20.0)
+        XCTAssertTrue(dstState.stylePresetStore.presets.contains(where: { $0.id == customPreset.id }))
+
+        // 等待主线程通知刷新 SynthesizeViewModel
+        try await Task.sleep(for: .milliseconds(50))
+        XCTAssertEqual(dstVM.selectedModel, .pro25)
+        XCTAssertEqual(dstVM.selectedVoice.name, "Fenrir")
+        XCTAssertEqual(dstVM.recentVoices(limit: 2).map(\.name), ["Fenrir", "Aoede"])
+        XCTAssertEqual(dstVM.selectedLanguage.code, "zh-CN")
+
+        // 默认未导出密钥，目标端密钥库保持为空
+        XCTAssertTrue(dstState.apiKeyStore.keys.isEmpty)
+
+        // 验证语音库元数据与音频字节完整恢复
+        XCTAssertEqual(Set(dstState.libraryStore.items.map(\.id)), [item1.id, item2.id])
+        let restored1 = try XCTUnwrap(dstState.libraryStore.items.first(where: { $0.id == item1.id }))
+        let restored2 = try XCTUnwrap(dstState.libraryStore.items.first(where: { $0.id == item2.id }))
+        XCTAssertEqual(try Data(contentsOf: dstState.libraryStore.audioURL(for: restored1)), wav1)
+        XCTAssertEqual(try Data(contentsOf: dstState.libraryStore.audioURL(for: restored2)), wav2)
+    }
+
+    @MainActor
+    func testBackupOptionalAPIKeysAndLibraryMergeVersusReplace() async throws {
+        let fm = FileManager.default
+        let srcSuite = "backup_keys_src_\(UUID().uuidString)"
+        let dstSuite = "backup_keys_dst_\(UUID().uuidString)"
+        let srcDefaults = try XCTUnwrap(UserDefaults(suiteName: srcSuite))
+        let dstDefaults = try XCTUnwrap(UserDefaults(suiteName: dstSuite))
+        let workDir = fm.temporaryDirectory.appendingPathComponent("backup_keys_\(UUID().uuidString)", isDirectory: true)
+        let srcState = AppState(defaults: srcDefaults, libraryStore: SpeechLibraryStore(baseDirectory: workDir.appendingPathComponent("src_lib")))
+        let dstState = AppState(defaults: dstDefaults, libraryStore: SpeechLibraryStore(baseDirectory: workDir.appendingPathComponent("dst_lib")))
+        defer {
+            for k in srcState.apiKeyStore.keys { try? srcState.apiKeyStore.delete(id: k.id) }
+            for k in dstState.apiKeyStore.keys { try? dstState.apiKeyStore.delete(id: k.id) }
+            srcDefaults.removePersistentDomain(forName: srcSuite)
+            dstDefaults.removePersistentDomain(forName: dstSuite)
+            try? fm.removeItem(at: workDir)
+        }
+
+        let sharedSecret = "KEY_SHARED_\(UUID().uuidString)"
+        let backupOnlySecret = "KEY_BACKUP_\(UUID().uuidString)"
+        let localOnlySecret = "KEY_LOCAL_\(UUID().uuidString)"
+
+        _ = try srcState.apiKeyStore.addKey(label: "主力", rawKey: sharedSecret)
+        let disabledKey = try srcState.apiKeyStore.addKey(label: "备用停用", rawKey: backupOnlySecret)
+        srcState.apiKeyStore.toggleEnabled(id: disabledKey.id)
+
+        let backupWav = AudioCodec.encodeWAV(pcmData: Data(repeating: 0x33, count: 4800))
+        let backupItem = try srcState.libraryStore.saveNewSpeech(
+            wavData: backupWav, originalText: "备份中的语音", model: .flash38, voice: .defaultVoice,
+            languageDisplayName: "中文", styleInstruction: nil, durationSeconds: 1.0, usedKeyLabel: "主力", chunkCount: 1
+        )
+
+        // 目标端已有 1 条重复密钥 + 1 条本地独有密钥 + 1 条本地独有语音
+        _ = try dstState.apiKeyStore.addKey(label: "本地同名", rawKey: sharedSecret)
+        _ = try dstState.apiKeyStore.addKey(label: "本地独有", rawKey: localOnlySecret)
+        let localWav = AudioCodec.encodeWAV(pcmData: Data(repeating: 0x44, count: 4800))
+        let localItem = try dstState.libraryStore.saveNewSpeech(
+            wavData: localWav, originalText: "本地独有语音", model: .flash38, voice: .defaultVoice,
+            languageDisplayName: "中文", styleInstruction: nil, durationSeconds: 1.0, usedKeyLabel: "本地独有", chunkCount: 1
+        )
+
+        let srcService = AppBackupService(appState: srcState)
+        let zipURL = try await srcService.exportBackup(
+            selectedModuleIDs: [APIKeyBackupModule.moduleID, SpeechLibraryBackupModule.moduleID],
+            outputDirectory: workDir.appendingPathComponent("out")
+        )
+
+        let dstService = AppBackupService(appState: dstState)
+        let report = try await dstService.inspectBackup(at: zipURL)
+        defer { report.cleanup() }
+
+        // 1. 合并模式：保留本地独有项，跳过重复密钥，补齐缺失密钥与语音
+        _ = try dstService.restoreBackup(
+            from: report,
+            selectedModuleIDs: [APIKeyBackupModule.moduleID, SpeechLibraryBackupModule.moduleID],
+            strategy: .merge
+        )
+        XCTAssertEqual(dstState.apiKeyStore.keys.count, 3)
+        let restoredDisabled = try XCTUnwrap(dstState.apiKeyStore.keys.first(where: { $0.label == "备用停用" }))
+        XCTAssertFalse(restoredDisabled.isEnabled)
+        XCTAssertEqual(dstState.apiKeyStore.secret(for: restoredDisabled.id), backupOnlySecret)
+        XCTAssertEqual(Set(dstState.libraryStore.items.map(\.id)), [localItem.id, backupItem.id])
+
+        // 2. 覆盖模式：目标端完全替换为备份内容，旧音频文件被清理
+        let oldLocalAudioURL = dstState.libraryStore.audioURL(for: localItem)
+        XCTAssertTrue(fm.fileExists(atPath: oldLocalAudioURL.path))
+        _ = try dstService.restoreBackup(
+            from: report,
+            selectedModuleIDs: [APIKeyBackupModule.moduleID, SpeechLibraryBackupModule.moduleID],
+            strategy: .replace
+        )
+        XCTAssertEqual(dstState.apiKeyStore.keys.map(\.label), ["主力", "备用停用"])
+        XCTAssertEqual(dstState.libraryStore.items.map(\.id), [backupItem.id])
+        XCTAssertFalse(fm.fileExists(atPath: oldLocalAudioURL.path))
+    }
+
+    @MainActor
+    func testBackupForwardCompatibilitySkipsUnknownFutureModulesAndSupportsWrappedZip() async throws {
+        let fm = FileManager.default
+        let srcSuite = "backup_future_src_\(UUID().uuidString)"
+        let dstSuite = "backup_future_dst_\(UUID().uuidString)"
+        let srcDefaults = try XCTUnwrap(UserDefaults(suiteName: srcSuite))
+        let dstDefaults = try XCTUnwrap(UserDefaults(suiteName: dstSuite))
+        let workDir = fm.temporaryDirectory.appendingPathComponent("backup_future_\(UUID().uuidString)", isDirectory: true)
+        let srcState = AppState(defaults: srcDefaults, libraryStore: SpeechLibraryStore(baseDirectory: workDir.appendingPathComponent("src_lib")))
+        let dstState = AppState(defaults: dstDefaults, libraryStore: SpeechLibraryStore(baseDirectory: workDir.appendingPathComponent("dst_lib")))
+        defer {
+            srcDefaults.removePersistentDomain(forName: srcSuite)
+            dstDefaults.removePersistentDomain(forName: dstSuite)
+            try? fm.removeItem(at: workDir)
+        }
+
+        srcState.appearanceMode = .light
+        let futureModule = MockFutureFeatureBackupModule()
+        let futureService = AppBackupService(appState: srcState, additionalModules: [futureModule])
+        let zipURL = try await futureService.exportBackup(
+            selectedModuleIDs: [SettingsBackupModule.moduleID, futureModule.id],
+            outputDirectory: workDir.appendingPathComponent("out")
+        )
+
+        // 旧版应用（未注册 futureModule）应能正常解析并恢复已知模块，同时优雅跳过未知模块
+        let currentService = AppBackupService(appState: dstState)
+        let report = try await currentService.inspectBackup(at: zipURL)
+        defer { report.cleanup() }
+        XCTAssertEqual(report.supportedModules.map(\.id), [SettingsBackupModule.moduleID])
+        XCTAssertEqual(report.unsupportedModules.map(\.id), [futureModule.id])
+
+        let restored = try currentService.restoreBackup(
+            from: report,
+            selectedModuleIDs: [SettingsBackupModule.moduleID],
+            strategy: .merge
+        )
+        XCTAssertEqual(dstState.appearanceMode, .light)
+        XCTAssertEqual(restored.skippedUnsupportedModules.map(\.id), [futureModule.id])
+
+        // 模拟用户在电脑上解压后把外层目录重新打包成单层嵌套 ZIP，同样应可识别
+        let nestedStage = workDir.appendingPathComponent("nested_stage/Sonora-Backup-Manual", isDirectory: true)
+        try ZIPArchive.extractArchive(at: zipURL, to: nestedStage)
+        let wrappedZipURL = workDir.appendingPathComponent("wrapped.zip")
+        try ZIPArchive.createArchive(from: workDir.appendingPathComponent("nested_stage"), to: wrappedZipURL)
+
+        let wrappedReport = try await currentService.inspectBackup(at: wrappedZipURL)
+        defer { wrappedReport.cleanup() }
+        XCTAssertEqual(wrappedReport.supportedModules.map(\.id), [SettingsBackupModule.moduleID])
+        XCTAssertEqual(wrappedReport.unsupportedModules.map(\.id), [futureModule.id])
+    }
+
+    private static func makeSingleEntryStoreZIP(entryName: String, content: Data) -> Data {
+        func appendLE<T: FixedWidthInteger>(_ data: inout Data, _ value: T) {
+            var le = value.littleEndian
+            Swift.withUnsafeBytes(of: &le) { data.append(contentsOf: $0) }
+        }
+        let nameData = Data(entryName.utf8)
+        var out = Data()
+        appendLE(&out, UInt32(0x04034B50))
+        appendLE(&out, UInt16(20))
+        appendLE(&out, UInt16(0x0800))
+        appendLE(&out, UInt16(0))
+        appendLE(&out, UInt16(0))
+        appendLE(&out, UInt16(0))
+        appendLE(&out, UInt32(0))
+        appendLE(&out, UInt32(content.count))
+        appendLE(&out, UInt32(content.count))
+        appendLE(&out, UInt16(nameData.count))
+        appendLE(&out, UInt16(0))
+        out.append(nameData)
+        out.append(content)
+
+        let cdOffset = UInt32(out.count)
+        var cd = Data()
+        appendLE(&cd, UInt32(0x02014B50))
+        appendLE(&cd, UInt16(20))
+        appendLE(&cd, UInt16(20))
+        appendLE(&cd, UInt16(0x0800))
+        appendLE(&cd, UInt16(0))
+        appendLE(&cd, UInt16(0))
+        appendLE(&cd, UInt16(0))
+        appendLE(&cd, UInt32(0))
+        appendLE(&cd, UInt32(content.count))
+        appendLE(&cd, UInt32(content.count))
+        appendLE(&cd, UInt16(nameData.count))
+        appendLE(&cd, UInt16(0))
+        appendLE(&cd, UInt16(0))
+        appendLE(&cd, UInt16(0))
+        appendLE(&cd, UInt16(0))
+        appendLE(&cd, UInt32(0))
+        appendLE(&cd, UInt32(0))
+        cd.append(nameData)
+        out.append(cd)
+
+        appendLE(&out, UInt32(0x06054B50))
+        appendLE(&out, UInt16(0))
+        appendLE(&out, UInt16(0))
+        appendLE(&out, UInt16(1))
+        appendLE(&out, UInt16(1))
+        appendLE(&out, UInt32(cd.count))
+        appendLE(&out, cdOffset)
+        appendLE(&out, UInt16(0))
+        return out
+    }
+}
+
+@MainActor
+private final class MockFutureFeatureBackupModule: BackupModule {
+    let id = "future_pronunciation_dict"
+    let displayName = "发音词典"
+    let symbolName = "character.book.closed"
+    let schemaVersion = 1
+    let defaultExportSelected = true
+    let isSensitive = false
+    var hasExportableData: Bool { true }
+
+    func currentSummary() -> String { "2 条词条" }
+
+    func exportData(to moduleDirectory: URL) throws -> BackupModuleExportResult {
+        try FileManager.default.createDirectory(at: moduleDirectory, withIntermediateDirectories: true)
+        let data = Data(#"{"entries":[{"word":"Sonora","ipa":"səˈnɔːrə"}]}"#.utf8)
+        try data.write(to: moduleDirectory.appendingPathComponent("dict.json"), options: .atomic)
+        return BackupModuleExportResult(itemCount: 1, byteCount: Int64(data.count))
+    }
+
+    func inspectBackup(entry: BackupManifest.ModuleEntry, moduleDirectory: URL) throws -> BackupModuleInspection {
+        BackupModuleInspection(
+            id: id, displayName: displayName, symbolName: symbolName,
+            summary: "\(entry.itemCount) 条词条", itemCount: entry.itemCount, byteCount: entry.byteCount, isSensitive: false
+        )
+    }
+
+    func importData(entry: BackupManifest.ModuleEntry, moduleDirectory: URL, strategy: BackupImportStrategy) throws -> BackupModuleImportResult {
+        BackupModuleImportResult(moduleID: id, displayName: displayName, summary: "发音词典 \(entry.itemCount) 条")
+    }
 }
 
 private final class PendingRequestProtocol: URLProtocol {
