@@ -297,6 +297,63 @@ final class SonoraTests: XCTestCase {
         XCTAssertEqual(replaced.text, "你好 <laugh> ")
     }
 
+    @MainActor
+    func testKeyboardTagAccessoryViewLayoutAndDismissControl() {
+        var insertedTags: [String] = []
+        var dismissCount = 0
+        let accessory = KeyboardTagAccessoryView(
+            tags: InlineSpeechTag.gemini38Tags,
+            onInsertTag: { insertedTags.append($0) },
+            onDone: { dismissCount += 1 }
+        )
+        accessory.frame = CGRect(x: 0, y: 0, width: 393, height: 56)
+        accessory.setNeedsLayout()
+        accessory.layoutIfNeeded()
+
+        XCTAssertEqual(accessory.intrinsicContentSize.height, 56)
+        XCTAssertFalse(accessory.isOpaque)
+
+        func collectButtons(in view: UIView) -> [UIButton] {
+            var result: [UIButton] = []
+            if let btn = view as? UIButton { result.append(btn) }
+            for sub in view.subviews {
+                result.append(contentsOf: collectButtons(in: sub))
+            }
+            return result
+        }
+
+        let buttons = collectButtons(in: accessory)
+        let dismissButton = buttons.first { $0.accessibilityIdentifier == "keyboard.dismiss" }
+        XCTAssertNotNil(dismissButton)
+        XCTAssertEqual(dismissButton?.accessibilityLabel, "收起键盘")
+        XCTAssertNil(dismissButton?.configuration?.title)
+        XCTAssertNotNil(dismissButton?.configuration?.image)
+
+        let tagButtons = buttons.filter { $0.accessibilityIdentifier != "keyboard.dismiss" }
+        XCTAssertEqual(tagButtons.count, InlineSpeechTag.gemini38Tags.count)
+
+        tagButtons.first?.sendActions(for: .touchUpInside)
+        XCTAssertEqual(insertedTags, ["<short pause>"])
+
+        dismissButton?.sendActions(for: .touchUpInside)
+        XCTAssertEqual(dismissCount, 1)
+
+        // 切换至无内联标记模式后，布局应正常收敛为紧凑收起胶囊
+        let pillView = accessory.subviews.first { $0.accessibilityIdentifier == "keyboard.pill" }
+        XCTAssertNotNil(pillView)
+        XCTAssertGreaterThan(pillView?.frame.width ?? 0, 300)
+
+        accessory.setTagsVisible(false)
+        accessory.setNeedsLayout()
+        accessory.layoutIfNeeded()
+        XCTAssertLessThan(pillView?.frame.width ?? 999, 80)
+
+        accessory.setTagsVisible(true)
+        accessory.setNeedsLayout()
+        accessory.layoutIfNeeded()
+        XCTAssertGreaterThan(pillView?.frame.width ?? 0, 300)
+    }
+
     func testBatchExportDeduplicatesIdenticalTitles() async throws {
         let pcm = Data(repeating: 0x22, count: 4800)
         let wav = AudioCodec.encodeWAV(pcmData: pcm)

@@ -347,7 +347,12 @@ struct SynthesizeView: View {
             if styleFocused {
                 ToolbarItemGroup(placement: .keyboard) {
                     Spacer()
-                    Button("完成") { styleFocused = false }
+                    Button {
+                        styleFocused = false
+                    } label: {
+                        Image(systemName: "keyboard.chevron.compact.down")
+                    }
+                    .accessibilityLabel("收起键盘")
                 }
             }
         }

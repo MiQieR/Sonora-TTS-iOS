@@ -115,7 +115,7 @@ final class LongTextEditorController: ObservableObject {
 
 /// 高性能原生 UITextView 长文本编辑器：
 /// 1. 彻底规避 SwiftUI TextEditor 在 ScrollView 中因中文 IME 拼音组合引发的光标跳飞与底部大空白
-/// 2. 在键盘正上方挂载原生自适应工具栏：左等宽字数 + 中间横向平滑可滚动内联标记胶囊 + 右「完成」
+/// 2. 在键盘正上方挂载 iOS 原生悬浮毛玻璃胶囊工具栏：朗读标记快捷操作 + 竖向分割线 + 收起键盘图标
 /// 3. 支持在当前光标位置精准插入内联标记并保留 Undo 栈
 struct LongTextEditor: UIViewRepresentable {
     @Binding var text: String
@@ -184,7 +184,7 @@ struct LongTextEditor: UIViewRepresentable {
         ])
         context.coordinator.placeholderLabel = placeholderLabel
 
-        // 键盘上方原生工具栏（左字数 + 中间横向可滚标记胶囊 + 右完成）
+        // 键盘上方 iOS 原生悬浮胶囊工具栏（朗读标记 + 竖向分割线 + 收起键盘图标）
         let accessory = KeyboardTagAccessoryView(
             tags: inlineTags,
             onInsertTag: { [weak coordinator = context.coordinator] tag in
@@ -196,7 +196,6 @@ struct LongTextEditor: UIViewRepresentable {
         )
         accessory.setTagsVisible(showInlineTags)
         accessory.applyTheme(appTheme)
-        accessory.updateCharCount(text.trimmingCharacters(in: .whitespacesAndNewlines).count)
         accessory.overrideUserInterfaceStyle = uiInterfaceStyle
         textView.overrideUserInterfaceStyle = uiInterfaceStyle
         textView.inputAccessoryView = accessory
@@ -255,9 +254,6 @@ struct LongTextEditor: UIViewRepresentable {
 
         let currentText = textView.text ?? ""
         context.coordinator.placeholderLabel?.isHidden = !currentText.isEmpty
-        context.coordinator.accessoryView?.updateCharCount(
-            currentText.trimmingCharacters(in: .whitespacesAndNewlines).count
-        )
 
         // 外部要求收起键盘时同步
         if !isFocused && textView.isFirstResponder {
@@ -309,9 +305,6 @@ struct LongTextEditor: UIViewRepresentable {
         func textViewDidChange(_ textView: UITextView) {
             let rawText = textView.text ?? ""
             placeholderLabel?.isHidden = !rawText.isEmpty
-            accessoryView?.updateCharCount(
-                rawText.trimmingCharacters(in: .whitespacesAndNewlines).count
-            )
 
             // 中文输入法拼音组合阶段不触发 SwiftUI 反向重刷，杜绝页面跳动和底部空白
             guard textView.markedTextRange == nil else { return }
@@ -331,30 +324,47 @@ struct LongTextEditor: UIViewRepresentable {
             if let textView = parent.controller.textView {
                 let updated = textView.text ?? ""
                 placeholderLabel?.isHidden = !updated.isEmpty
-                accessoryView?.updateCharCount(
-                    updated.trimmingCharacters(in: .whitespacesAndNewlines).count
-                )
             }
         }
     }
 }
 
-/// 键盘顶部自适应工具栏（高度 48pt）：
-/// 左：等宽字数统计 | 中：横向平滑可滚动的内联标记胶囊（永不折行/不挤爆） | 右：强调色「完成」按钮
+/// iOS 原生悬浮毛玻璃胶囊键盘工具栏（总高 58pt，内置 44pt 悬浮胶囊）：
+/// - iOS 26+ 使用原生 Liquid Glass (`UIGlassEffect`) 与胶囊圆角配置
+/// - iOS 17–18 自动回退至系统毛玻璃材质 + 高光描边 + 轻柔投影，保持一致的悬浮质感
+/// - 支持内联标记模型时：居中悬浮胶囊展示 `[ 朗读标记组 | 收起键盘图标 ]`
+/// - 不支持内联标记模型时：右侧紧凑悬浮胶囊仅展示 `[ 收起键盘图标 ]`
 final class KeyboardTagAccessoryView: UIInputView {
-    private let solidBackgroundView = UIView()
-    private let countLabel = UILabel()
+    private static let barHeight: CGFloat = 56
+    private static let pillHeight: CGFloat = 46
+    private static let pillHorizontalInset: CGFloat = 14
+    private static let pillMaxWidth: CGFloat = 440
+    private static let compactPillWidth: CGFloat = 56
+    private static let dismissButtonWidth: CGFloat = 50
+
+    private let pillShadowContainer = UIView()
+    private let pillEffectView: UIVisualEffectView
+    private let fallbackRimLayer = CAGradientLayer()
+    private let fallbackRimMask = CAShapeLayer()
+    private let usesNativeLiquidGlass: Bool
+
+    private let tagsContainer = UIView()
     private let tagsScrollView = UIScrollView()
     private let tagsStackView = UIStackView()
-    private let doneButton = UIButton(type: .system)
-    private let topDivider = UIView()
-    private let bottomDivider = UIView()
     private let fadeMaskLayer = CAGradientLayer()
-    private let tagsContainer = UIView()
+    private let separatorView = UIView()
+    private let dismissButton = UIButton(type: .system)
 
     private let onInsertTag: (String) -> Void
     private let onDone: () -> Void
     private var tagButtons: [UIButton] = []
+    private var showsTags = true
+
+    private var expandedPillConstraints: [NSLayoutConstraint] = []
+    private var compactPillConstraints: [NSLayoutConstraint] = []
+    private var expandedInnerConstraints: [NSLayoutConstraint] = []
+    private var compactInnerConstraints: [NSLayoutConstraint] = []
+    private var dismissTrailingConstraint: NSLayoutConstraint?
 
     init(
         tags: [InlineSpeechTag],
@@ -363,13 +373,29 @@ final class KeyboardTagAccessoryView: UIInputView {
     ) {
         self.onInsertTag = onInsertTag
         self.onDone = onDone
-        // 使用 .default + 显式不透明底层视图，避免 iOS 26/27 下 .keyboard 样式过透导致与正文重影
-        super.init(frame: CGRect(x: 0, y: 0, width: 0, height: 48), inputViewStyle: .default)
+
+        if #available(iOS 26.0, *) {
+            let glass = UIGlassEffect(style: .regular)
+            glass.isInteractive = true
+            self.pillEffectView = UIVisualEffectView(effect: glass)
+            self.usesNativeLiquidGlass = true
+        } else {
+            self.pillEffectView = UIVisualEffectView(effect: UIBlurEffect(style: .systemChromeMaterial))
+            self.usesNativeLiquidGlass = false
+        }
+
+        super.init(frame: CGRect(x: 0, y: 0, width: 0, height: Self.barHeight), inputViewStyle: .default)
         autoresizingMask = .flexibleWidth
-        self.allowsSelfSizing = true
-        self.isOpaque = true
-        self.backgroundColor = UIColor(DS.ColorToken.surface)
+        allowsSelfSizing = true
+        isOpaque = false
+        backgroundColor = .clear
+        clipsToBounds = false
+
         setupUI(tags: tags)
+        updateSurfaceAppearance()
+        registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (self: Self, _) in
+            self.updateSurfaceAppearance()
+        }
     }
 
     required init?(coder: NSCoder) {
@@ -377,66 +403,59 @@ final class KeyboardTagAccessoryView: UIInputView {
     }
 
     override var intrinsicContentSize: CGSize {
-        CGSize(width: UIView.noIntrinsicMetric, height: 48)
+        CGSize(width: UIView.noIntrinsicMetric, height: Self.barHeight)
+    }
+
+    override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
+        // 透明留白区域透传事件，仅在悬浮胶囊范围内响应点击
+        let pillPoint = convert(point, to: pillShadowContainer)
+        guard pillShadowContainer.bounds.contains(pillPoint) else { return nil }
+        return super.hitTest(point, with: event)
     }
 
     private func setupUI(tags: [InlineSpeechTag]) {
-        // 铺满全宽高的纯色不透明背景层，彻底遮蔽后方滚动正文
-        solidBackgroundView.backgroundColor = UIColor(DS.ColorToken.surface)
-        solidBackgroundView.isOpaque = true
-        solidBackgroundView.translatesAutoresizingMaskIntoConstraints = false
-        addSubview(solidBackgroundView)
+        pillShadowContainer.backgroundColor = .clear
+        pillShadowContainer.accessibilityIdentifier = "keyboard.pill"
+        pillShadowContainer.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(pillShadowContainer)
 
-        // 顶部与底部 0.5pt 精细分割线
-        topDivider.backgroundColor = UIColor(DS.ColorToken.hairline)
-        topDivider.translatesAutoresizingMaskIntoConstraints = false
-        addSubview(topDivider)
+        pillEffectView.translatesAutoresizingMaskIntoConstraints = false
+        if #available(iOS 26.0, *) {
+            pillEffectView.cornerConfiguration = .capsule()
+        } else {
+            pillEffectView.layer.cornerRadius = Self.pillHeight / 2
+            pillEffectView.layer.cornerCurve = .continuous
+            pillEffectView.clipsToBounds = true
 
-        bottomDivider.backgroundColor = UIColor(DS.ColorToken.hairline)
-        bottomDivider.translatesAutoresizingMaskIntoConstraints = false
-        addSubview(bottomDivider)
-
-        // 左侧等宽字数统计
-        countLabel.font = UIFont.monospacedDigitSystemFont(ofSize: 12, weight: .medium)
-        countLabel.textColor = UIColor(DS.ColorToken.textSecondary)
-        countLabel.setContentHuggingPriority(.required, for: .horizontal)
-        countLabel.setContentCompressionResistancePriority(.required, for: .horizontal)
-        countLabel.translatesAutoresizingMaskIntoConstraints = false
-        addSubview(countLabel)
-
-        // 右侧「完成」按钮（最小 44pt 触控热区）
-        var doneConfig = UIButton.Configuration.filled()
-        doneConfig.title = "完成"
-        doneConfig.baseBackgroundColor = UIColor(DS.ColorToken.accentFill)
-        doneConfig.baseForegroundColor = .white
-        doneConfig.cornerStyle = .medium
-        doneConfig.contentInsets = NSDirectionalEdgeInsets(top: 6, leading: 12, bottom: 6, trailing: 12)
-        doneConfig.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { incoming in
-            var outgoing = incoming
-            outgoing.font = UIFont.systemFont(ofSize: 13, weight: .semibold)
-            return outgoing
+            fallbackRimLayer.startPoint = CGPoint(x: 0.5, y: 0)
+            fallbackRimLayer.endPoint = CGPoint(x: 0.5, y: 1)
+            fallbackRimMask.fillColor = UIColor.clear.cgColor
+            fallbackRimMask.strokeColor = UIColor.white.cgColor
+            fallbackRimMask.lineWidth = 1.0
+            fallbackRimLayer.mask = fallbackRimMask
+            pillEffectView.layer.addSublayer(fallbackRimLayer)
         }
-        doneButton.configuration = doneConfig
-        doneButton.addAction(UIAction { [weak self] _ in self?.onDone() }, for: .touchUpInside)
-        doneButton.setContentHuggingPriority(.required, for: .horizontal)
-        doneButton.setContentCompressionResistancePriority(.required, for: .horizontal)
-        doneButton.translatesAutoresizingMaskIntoConstraints = false
-        addSubview(doneButton)
+        pillShadowContainer.addSubview(pillEffectView)
 
-        // 中间横向可滚动标记区（左右端轻微渐变暗示可横滑）
+        let contentView = pillEffectView.contentView
+
+        // 左侧朗读标记区（无嵌套外框，均匀排布；若超出宽度自动平滑横滑）
+        tagsContainer.backgroundColor = .clear
         tagsContainer.translatesAutoresizingMaskIntoConstraints = false
-        addSubview(tagsContainer)
+        contentView.addSubview(tagsContainer)
 
         tagsScrollView.showsHorizontalScrollIndicator = false
         tagsScrollView.showsVerticalScrollIndicator = false
-        tagsScrollView.alwaysBounceHorizontal = true
-        tagsScrollView.contentInset = UIEdgeInsets(top: 0, left: 6, bottom: 0, right: 10)
+        tagsScrollView.alwaysBounceHorizontal = false
+        tagsScrollView.delaysContentTouches = false
+        tagsScrollView.contentInset = .zero
         tagsScrollView.translatesAutoresizingMaskIntoConstraints = false
         tagsContainer.addSubview(tagsScrollView)
 
         tagsStackView.axis = .horizontal
         tagsStackView.alignment = .center
-        tagsStackView.spacing = 6
+        tagsStackView.distribution = .equalSpacing
+        tagsStackView.spacing = 4
         tagsStackView.translatesAutoresizingMaskIntoConstraints = false
         tagsScrollView.addSubview(tagsStackView)
 
@@ -446,47 +465,113 @@ final class KeyboardTagAccessoryView: UIInputView {
             tagsStackView.addArrangedSubview(btn)
         }
 
-        // 左右微弱淡出遮罩，提示还有更多标签可横滑
         fadeMaskLayer.colors = [
             UIColor.clear.cgColor,
             UIColor.black.cgColor,
             UIColor.black.cgColor,
             UIColor.clear.cgColor,
         ]
-        fadeMaskLayer.locations = [0.0, 0.03, 0.94, 1.0]
+        fadeMaskLayer.locations = [0.0, 0.04, 0.94, 1.0]
         fadeMaskLayer.startPoint = CGPoint(x: 0, y: 0.5)
         fadeMaskLayer.endPoint = CGPoint(x: 1, y: 0.5)
-        tagsContainer.layer.mask = fadeMaskLayer
+
+        // 竖向精致分割线（对齐 iOS 原生输入工具栏风格）
+        separatorView.translatesAutoresizingMaskIntoConstraints = false
+        contentView.addSubview(separatorView)
+
+        // 右侧收起键盘图标按钮（使用系统标准 keyboard.chevron.compact.down）
+        var dismissConfig = UIButton.Configuration.plain()
+        dismissConfig.buttonSize = .mini
+        let symbolConfig = UIImage.SymbolConfiguration(pointSize: 18.5, weight: .medium)
+        dismissConfig.image = UIImage(systemName: "keyboard.chevron.compact.down", withConfiguration: symbolConfig)
+        dismissConfig.baseForegroundColor = .label
+        dismissConfig.contentInsets = .zero
+        dismissConfig.background.backgroundColor = .clear
+        dismissConfig.background.cornerRadius = (Self.pillHeight - 8) / 2
+        dismissButton.configuration = dismissConfig
+        dismissButton.configurationUpdateHandler = { button in
+            guard var config = button.configuration else { return }
+            config.baseForegroundColor = button.isHighlighted
+                ? UIColor.label.withAlphaComponent(0.65)
+                : UIColor.label
+            config.background.backgroundColor = button.isHighlighted
+                ? UIColor.label.withAlphaComponent(0.10)
+                : .clear
+            button.configuration = config
+        }
+        dismissButton.accessibilityLabel = "收起键盘"
+        dismissButton.accessibilityIdentifier = "keyboard.dismiss"
+        dismissButton.addAction(UIAction { [weak self] _ in
+            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+            self?.onDone()
+        }, for: .touchUpInside)
+        dismissButton.setContentHuggingPriority(.required, for: .horizontal)
+        dismissButton.setContentCompressionResistancePriority(.required, for: .horizontal)
+        dismissButton.translatesAutoresizingMaskIntoConstraints = false
+        contentView.addSubview(dismissButton)
+
+        // 悬浮胶囊布局约束（展开态居中铺满安全区且限制最大宽度；收起态贴右侧紧凑显示）
+        let preferredWidth = pillShadowContainer.widthAnchor.constraint(
+            equalTo: safeAreaLayoutGuide.widthAnchor,
+            constant: -(Self.pillHorizontalInset * 2)
+        )
+        preferredWidth.priority = .defaultHigh
+
+        expandedPillConstraints = [
+            pillShadowContainer.centerXAnchor.constraint(equalTo: safeAreaLayoutGuide.centerXAnchor),
+            pillShadowContainer.leadingAnchor.constraint(
+                greaterThanOrEqualTo: safeAreaLayoutGuide.leadingAnchor,
+                constant: Self.pillHorizontalInset
+            ),
+            pillShadowContainer.trailingAnchor.constraint(
+                lessThanOrEqualTo: safeAreaLayoutGuide.trailingAnchor,
+                constant: -Self.pillHorizontalInset
+            ),
+            pillShadowContainer.widthAnchor.constraint(lessThanOrEqualToConstant: Self.pillMaxWidth),
+            preferredWidth,
+        ]
+
+        compactPillConstraints = [
+            pillShadowContainer.trailingAnchor.constraint(
+                equalTo: safeAreaLayoutGuide.trailingAnchor,
+                constant: -Self.pillHorizontalInset
+            ),
+            pillShadowContainer.widthAnchor.constraint(equalToConstant: Self.compactPillWidth),
+        ]
+
+        let dismissTrailing = dismissButton.trailingAnchor.constraint(equalTo: contentView.trailingAnchor, constant: -4)
+        dismissTrailingConstraint = dismissTrailing
+
+        expandedInnerConstraints = [
+            tagsContainer.leadingAnchor.constraint(equalTo: contentView.leadingAnchor, constant: 12),
+            tagsContainer.trailingAnchor.constraint(equalTo: separatorView.leadingAnchor, constant: -8),
+            tagsContainer.topAnchor.constraint(equalTo: contentView.topAnchor),
+            tagsContainer.bottomAnchor.constraint(equalTo: contentView.bottomAnchor),
+            separatorView.widthAnchor.constraint(equalToConstant: 1),
+            separatorView.heightAnchor.constraint(equalToConstant: 22),
+            separatorView.centerYAnchor.constraint(equalTo: contentView.centerYAnchor),
+            dismissButton.leadingAnchor.constraint(equalTo: separatorView.trailingAnchor, constant: 4),
+        ]
+
+        compactInnerConstraints = [
+            dismissButton.leadingAnchor.constraint(equalTo: contentView.leadingAnchor),
+        ]
+
+        let stackMinWidth = tagsStackView.widthAnchor.constraint(
+            greaterThanOrEqualTo: tagsScrollView.frameLayoutGuide.widthAnchor
+        )
+        stackMinWidth.priority = .defaultHigh
 
         NSLayoutConstraint.activate([
-            heightAnchor.constraint(equalToConstant: 48),
+            heightAnchor.constraint(equalToConstant: Self.barHeight),
 
-            solidBackgroundView.topAnchor.constraint(equalTo: topAnchor),
-            solidBackgroundView.bottomAnchor.constraint(equalTo: bottomAnchor),
-            solidBackgroundView.leadingAnchor.constraint(equalTo: leadingAnchor),
-            solidBackgroundView.trailingAnchor.constraint(equalTo: trailingAnchor),
+            pillShadowContainer.heightAnchor.constraint(equalToConstant: Self.pillHeight),
+            pillShadowContainer.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -6),
 
-            topDivider.topAnchor.constraint(equalTo: topAnchor),
-            topDivider.leadingAnchor.constraint(equalTo: leadingAnchor),
-            topDivider.trailingAnchor.constraint(equalTo: trailingAnchor),
-            topDivider.heightAnchor.constraint(equalToConstant: 0.5),
-
-            bottomDivider.bottomAnchor.constraint(equalTo: bottomAnchor),
-            bottomDivider.leadingAnchor.constraint(equalTo: leadingAnchor),
-            bottomDivider.trailingAnchor.constraint(equalTo: trailingAnchor),
-            bottomDivider.heightAnchor.constraint(equalToConstant: 0.5),
-
-            countLabel.leadingAnchor.constraint(equalTo: safeAreaLayoutGuide.leadingAnchor, constant: 12),
-            countLabel.centerYAnchor.constraint(equalTo: centerYAnchor),
-
-            doneButton.trailingAnchor.constraint(equalTo: safeAreaLayoutGuide.trailingAnchor, constant: -10),
-            doneButton.centerYAnchor.constraint(equalTo: centerYAnchor),
-            doneButton.heightAnchor.constraint(equalToConstant: 44),
-
-            tagsContainer.leadingAnchor.constraint(equalTo: countLabel.trailingAnchor, constant: 8),
-            tagsContainer.trailingAnchor.constraint(equalTo: doneButton.leadingAnchor, constant: -8),
-            tagsContainer.topAnchor.constraint(equalTo: topDivider.bottomAnchor),
-            tagsContainer.bottomAnchor.constraint(equalTo: bottomAnchor),
+            pillEffectView.topAnchor.constraint(equalTo: pillShadowContainer.topAnchor),
+            pillEffectView.bottomAnchor.constraint(equalTo: pillShadowContainer.bottomAnchor),
+            pillEffectView.leadingAnchor.constraint(equalTo: pillShadowContainer.leadingAnchor),
+            pillEffectView.trailingAnchor.constraint(equalTo: pillShadowContainer.trailingAnchor),
 
             tagsScrollView.topAnchor.constraint(equalTo: tagsContainer.topAnchor),
             tagsScrollView.bottomAnchor.constraint(equalTo: tagsContainer.bottomAnchor),
@@ -498,72 +583,135 @@ final class KeyboardTagAccessoryView: UIInputView {
             tagsStackView.leadingAnchor.constraint(equalTo: tagsScrollView.contentLayoutGuide.leadingAnchor),
             tagsStackView.trailingAnchor.constraint(equalTo: tagsScrollView.contentLayoutGuide.trailingAnchor),
             tagsStackView.heightAnchor.constraint(equalTo: tagsScrollView.frameLayoutGuide.heightAnchor),
+            stackMinWidth,
+
+            dismissButton.topAnchor.constraint(equalTo: contentView.topAnchor, constant: 4),
+            dismissButton.bottomAnchor.constraint(equalTo: contentView.bottomAnchor, constant: -4),
+            dismissButton.widthAnchor.constraint(greaterThanOrEqualToConstant: Self.dismissButtonWidth),
+            dismissTrailing,
         ])
+
+        applyLayoutForTagsVisibility()
     }
 
     private func makeTagButton(item: InlineSpeechTag) -> UIButton {
-        var config = UIButton.Configuration.filled()
+        var config = UIButton.Configuration.plain()
+        config.buttonSize = .mini
         config.title = item.label
-        config.baseBackgroundColor = UIColor(DS.ColorToken.surfaceSecondary)
-        config.baseForegroundColor = UIColor(DS.ColorToken.textPrimary)
-        config.cornerStyle = .medium
-        config.contentInsets = NSDirectionalEdgeInsets(top: 5, leading: 10, bottom: 5, trailing: 10)
-        config.background.strokeColor = UIColor(DS.ColorToken.hairline)
-        config.background.strokeWidth = 0.5
+        config.baseForegroundColor = .label
+        config.contentInsets = NSDirectionalEdgeInsets(top: 6, leading: 6, bottom: 6, trailing: 6)
+        config.background.backgroundColor = .clear
+        config.background.cornerRadius = (Self.pillHeight - 10) / 2
         config.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { incoming in
             var outgoing = incoming
-            outgoing.font = UIFont.systemFont(ofSize: 12, weight: .medium)
+            outgoing.font = UIFont.systemFont(ofSize: 13.5, weight: .medium)
             return outgoing
         }
+
         let button = UIButton(configuration: config)
+        button.configurationUpdateHandler = { btn in
+            guard var current = btn.configuration else { return }
+            current.baseForegroundColor = btn.isHighlighted
+                ? UIColor.label.withAlphaComponent(0.65)
+                : UIColor.label
+            current.background.backgroundColor = btn.isHighlighted
+                ? UIColor.label.withAlphaComponent(0.10)
+                : .clear
+            btn.configuration = current
+        }
+        button.accessibilityLabel = "插入\(item.label)"
+        button.accessibilityHint = "在光标位置插入 \(item.tag)"
         button.addAction(UIAction { [weak self] _ in
             self?.onInsertTag(item.tag)
         }, for: .touchUpInside)
-        button.heightAnchor.constraint(equalToConstant: 44).isActive = true
+        button.setContentHuggingPriority(.required, for: .horizontal)
+        button.setContentCompressionResistancePriority(.required, for: .horizontal)
+        button.heightAnchor.constraint(equalToConstant: Self.pillHeight - 8).isActive = true
         return button
     }
 
     override func layoutSubviews() {
         super.layoutSubviews()
-        fadeMaskLayer.frame = tagsContainer.bounds
-    }
 
-    func updateCharCount(_ count: Int) {
-        countLabel.text = "\(count) 字"
+        if !usesNativeLiquidGlass {
+            let radius = pillEffectView.bounds.height / 2
+            pillEffectView.layer.cornerRadius = radius
+            fallbackRimLayer.frame = pillEffectView.bounds
+            let insetRect = pillEffectView.bounds.insetBy(dx: 0.5, dy: 0.5)
+            fallbackRimMask.path = UIBezierPath(roundedRect: insetRect, cornerRadius: max(0, radius - 0.5)).cgPath
+            pillShadowContainer.layer.shadowPath = UIBezierPath(
+                roundedRect: pillShadowContainer.bounds,
+                cornerRadius: pillShadowContainer.bounds.height / 2
+            ).cgPath
+        }
+
+        let contentOverflows = tagsScrollView.contentSize.width > tagsScrollView.bounds.width + 1
+        tagsScrollView.alwaysBounceHorizontal = contentOverflows
+        if contentOverflows {
+            fadeMaskLayer.frame = tagsContainer.bounds
+            if tagsContainer.layer.mask !== fadeMaskLayer {
+                tagsContainer.layer.mask = fadeMaskLayer
+            }
+        } else {
+            tagsContainer.layer.mask = nil
+        }
     }
 
     func setTagsVisible(_ visible: Bool) {
-        tagsContainer.isHidden = !visible
+        guard showsTags != visible else { return }
+        showsTags = visible
+        applyLayoutForTagsVisibility()
     }
 
     func applyTheme(_ theme: AppTheme) {
-        let palette = theme.palette
-        let surfaceColor = UIColor(palette.surface)
-        let secondaryColor = UIColor(palette.surfaceSecondary)
-        let hairlineColor = UIColor(palette.hairline)
-        let primaryText = UIColor(palette.textPrimary)
-        let secondaryText = UIColor(palette.textSecondary)
-        let doneFill = UIColor(theme.usesWarmPaperStyle ? palette.brandFill : palette.accentFill)
+        // 保持 iOS 原生中性悬浮玻璃外观，随系统明暗与用户外观模式自动切换
+        updateSurfaceAppearance()
+    }
 
-        backgroundColor = surfaceColor
-        solidBackgroundView.backgroundColor = surfaceColor
-        topDivider.backgroundColor = hairlineColor
-        bottomDivider.backgroundColor = hairlineColor
-        countLabel.textColor = secondaryText
+    private func applyLayoutForTagsVisibility() {
+        tagsContainer.isHidden = !showsTags
+        separatorView.isHidden = !showsTags
 
-        if var doneConfig = doneButton.configuration {
-            doneConfig.baseBackgroundColor = doneFill
-            doneConfig.baseForegroundColor = UIColor(theme.usesWarmPaperStyle ? palette.brandForeground : .white)
-            doneButton.configuration = doneConfig
+        NSLayoutConstraint.deactivate(expandedPillConstraints)
+        NSLayoutConstraint.deactivate(compactPillConstraints)
+        NSLayoutConstraint.deactivate(expandedInnerConstraints)
+        NSLayoutConstraint.deactivate(compactInnerConstraints)
+
+        if showsTags {
+            NSLayoutConstraint.activate(expandedPillConstraints)
+            NSLayoutConstraint.activate(expandedInnerConstraints)
+            dismissTrailingConstraint?.constant = -4
+        } else {
+            NSLayoutConstraint.activate(compactPillConstraints)
+            NSLayoutConstraint.activate(compactInnerConstraints)
+            dismissTrailingConstraint?.constant = 0
         }
 
-        for button in tagButtons {
-            if var config = button.configuration {
-                config.baseBackgroundColor = secondaryColor
-                config.baseForegroundColor = primaryText
-                config.background.strokeColor = hairlineColor
-                button.configuration = config
-            }
+        setNeedsLayout()
+    }
+
+    private func updateSurfaceAppearance() {
+        let isDark = traitCollection.userInterfaceStyle == .dark
+
+        separatorView.backgroundColor = isDark
+            ? UIColor.white.withAlphaComponent(0.16)
+            : UIColor.black.withAlphaComponent(0.12)
+
+        if !usesNativeLiquidGlass {
+            pillShadowContainer.layer.shadowColor = UIColor.black.cgColor
+            pillShadowContainer.layer.shadowOpacity = isDark ? 0.36 : 0.12
+            pillShadowContainer.layer.shadowRadius = 12
+            pillShadowContainer.layer.shadowOffset = CGSize(width: 0, height: 4)
+
+            fallbackRimLayer.colors = isDark
+                ? [
+                    UIColor.white.withAlphaComponent(0.28).cgColor,
+                    UIColor.white.withAlphaComponent(0.08).cgColor,
+                ]
+                : [
+                    UIColor.white.withAlphaComponent(0.90).cgColor,
+                    UIColor.black.withAlphaComponent(0.08).cgColor,
+                ]
         }
     }
 }
