@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Generate a clean, standard Xcode project (GeminiTTS.xcodeproj) and a minimalist
+Generate a clean, standard Xcode project (Sonora.xcodeproj) and a minimalist
 1024x1024 AppIcon PNG without requiring xcodegen or external dependencies.
 """
 import hashlib
@@ -10,8 +10,8 @@ import zlib
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-APP_NAME = "GeminiTTS"
-TEST_NAME = "GeminiTTSTests"
+APP_NAME = "Sonora"
+TEST_NAME = "SonoraTests"
 BUNDLE_ID = "com.sonora.tts"
 
 

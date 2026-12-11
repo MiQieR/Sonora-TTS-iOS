@@ -50,13 +50,14 @@ final class SynthesizeViewModel: ObservableObject {
     private var restoreObserver: NSObjectProtocol?
 
     private enum Keys {
-        static let model = "gemini_tts_selected_model"
-        static let voice = "gemini_tts_selected_voice"
-        static let recentVoices = "gemini_tts_recent_voices"
-        static let language = "gemini_tts_selected_language"
+        static let model = SonoraDefaultsKey.selectedModel
+        static let voice = SonoraDefaultsKey.selectedVoice
+        static let recentVoices = SonoraDefaultsKey.recentVoices
+        static let language = SonoraDefaultsKey.selectedLanguage
     }
 
     init(defaults: UserDefaults = .standard) {
+        SonoraDefaultsMigration.migrateIfNeeded(defaults: defaults)
         self.defaults = defaults
         let modelRaw = defaults.string(forKey: Keys.model) ?? GeminiTTSModel.flash38.rawValue
         self.selectedModel = GeminiTTSModel(rawValue: modelRaw) ?? .flash38

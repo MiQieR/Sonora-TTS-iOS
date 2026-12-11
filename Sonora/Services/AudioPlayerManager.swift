@@ -31,7 +31,7 @@ final class AudioPlayerManager: NSObject, ObservableObject {
     @Published private(set) var duration: TimeInterval = 0
     static let playbackRates: [Float] = [0.75, 1, 1.25, 1.5, 2]
     private let defaults: UserDefaults
-    private static let rateKey = "gemini_tts_playback_rate"
+    private static let rateKey = SonoraDefaultsKey.playbackRate
     @Published var playbackRate: Float {
         didSet {
             defaults.set(playbackRate, forKey: Self.rateKey)
@@ -47,6 +47,7 @@ final class AudioPlayerManager: NSObject, ObservableObject {
     private var activeURL: URL?
 
     init(defaults: UserDefaults = .standard) {
+        SonoraDefaultsMigration.migrateIfNeeded(defaults: defaults)
         self.defaults = defaults
         let saved = defaults.float(forKey: Self.rateKey)
         self.playbackRate = Self.playbackRates.contains(saved) ? saved : 1

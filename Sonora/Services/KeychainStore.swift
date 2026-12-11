@@ -77,10 +77,11 @@ enum KeychainStore {
 final class APIKeyStore: ObservableObject {
     @Published private(set) var keys: [APIKeyItem] = []
 
-    private let metadataKey = "gemini_tts_api_key_metadata_v1"
+    private let metadataKey = SonoraDefaultsKey.apiKeyMetadata
     private let defaults: UserDefaults
 
     init(defaults: UserDefaults = .standard) {
+        SonoraDefaultsMigration.migrateIfNeeded(defaults: defaults)
         self.defaults = defaults
         loadMetadata()
     }

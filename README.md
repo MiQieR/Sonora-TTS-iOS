@@ -36,13 +36,13 @@
 
 可直接从 [GitHub Releases](https://github.com/MiQieR/Sonora-TTS-iOS/releases) 下载对应版本的 `Sonora-vX.Y.Z-unsigned.ipa`，通过 TrollStore、AltStore、SideStore、Sideloadly 等工具自签名或安装到 iPhone。
 
-> 每次推送 `GeminiTTS/Resources/Info.plist` 中的版本号更新时，GitHub Actions（`.github/workflows/release-ipa.yml`）会自动编译 arm64 Release 未签名 IPA 并发布对应的 GitHub Release。
+> 每次推送 `Sonora/Resources/Info.plist` 中的版本号更新时，GitHub Actions（`.github/workflows/release-ipa.yml`）会自动编译 arm64 Release 未签名 IPA 并发布对应的 GitHub Release。
 
 ## 本地构建与打包
 
 要求：macOS + Xcode（iOS 17.0+ SDK）。
 
-在 Xcode 中选择 `GeminiTTS` scheme 和 iPhone 模拟器，按 `⌘U` 运行测试。调试构建沿用 Xcode 默认签名，以便读写钥匙串；只有下面的打包脚本禁用签名。真机安装时需要使用具备钥匙串访问权限的应用签名。
+在 Xcode 中选择 `Sonora` scheme 和 iPhone 模拟器，按 `⌘U` 运行测试。调试构建沿用 Xcode 默认签名，以便读写钥匙串；只有下面的打包脚本禁用签名。真机安装时需要使用具备钥匙串访问权限的应用签名。
 
 ```bash
 # 1. 重新生成 Xcode 工程（新增 Swift 文件时执行）

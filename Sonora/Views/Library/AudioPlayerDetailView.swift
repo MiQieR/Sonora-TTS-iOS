@@ -10,7 +10,7 @@ struct AudioPlayerDetailView: View {
     @EnvironmentObject private var audioPlayer: AudioPlayerManager
     @Environment(\.colorScheme) private var scheme
 
-    @AppStorage("gemini_tts_reader_font_size") private var readerFontSize = 16.0
+    @AppStorage(SonoraDefaultsKey.readerFontSize) private var readerFontSize = 16.0
     @ScaledMetric(relativeTo: .body) private var scaledReaderSize: CGFloat = 16
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var isScrubbing: Bool = false

@@ -15,9 +15,9 @@
             <BuildableReference
                BuildableIdentifier = "primary"
                BlueprintIdentifier = "C13732C8E715C9BEE4FA51C9"
-               BuildableName = "GeminiTTS.app"
-               BlueprintName = "GeminiTTS"
-               ReferencedContainer = "container:GeminiTTS.xcodeproj">
+               BuildableName = "Sonora.app"
+               BlueprintName = "Sonora"
+               ReferencedContainer = "container:Sonora.xcodeproj">
             </BuildableReference>
          </BuildActionEntry>
       </BuildActionEntries>
@@ -33,9 +33,9 @@
             <BuildableReference
                BuildableIdentifier = "primary"
                BlueprintIdentifier = "64BCB755386F844C96A2A5B0"
-               BuildableName = "GeminiTTSTests.xctest"
-               BlueprintName = "GeminiTTSTests"
-               ReferencedContainer = "container:GeminiTTS.xcodeproj">
+               BuildableName = "SonoraTests.xctest"
+               BlueprintName = "SonoraTests"
+               ReferencedContainer = "container:Sonora.xcodeproj">
             </BuildableReference>
          </TestableReference>
       </Testables>
@@ -54,9 +54,9 @@
          <BuildableReference
             BuildableIdentifier = "primary"
             BlueprintIdentifier = "C13732C8E715C9BEE4FA51C9"
-            BuildableName = "GeminiTTS.app"
-            BlueprintName = "GeminiTTS"
-            ReferencedContainer = "container:GeminiTTS.xcodeproj">
+            BuildableName = "Sonora.app"
+            BlueprintName = "Sonora"
+            ReferencedContainer = "container:Sonora.xcodeproj">
          </BuildableReference>
       </BuildableProductRunnable>
    </LaunchAction>

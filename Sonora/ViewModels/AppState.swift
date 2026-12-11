@@ -17,7 +17,7 @@ struct ExportPayload: Identifiable {
 
     func removeCopies() {
         guard let directory = fileURLs.first?.deletingLastPathComponent(),
-              directory.lastPathComponent.hasPrefix("GeminiTTS_Export_"),
+              directory.lastPathComponent.hasPrefix("Sonora_Export_"),
               directory.deletingLastPathComponent().standardizedFileURL == FileManager.default.temporaryDirectory.standardizedFileURL else { return }
         try? FileManager.default.removeItem(at: directory)
     }
@@ -70,13 +70,14 @@ final class AppState: ObservableObject {
     private var sampleTask: Task<Void, Never>?
 
     private enum Keys {
-        static let appearanceMode = "gemini_tts_appearance_mode"
-        static let baseURL = "gemini_tts_custom_base_url"
-        static let exportFormat = "gemini_tts_export_format"
-        static let autoSave = "gemini_tts_auto_save_library"
+        static let appearanceMode = SonoraDefaultsKey.appearanceMode
+        static let baseURL = SonoraDefaultsKey.customBaseURL
+        static let exportFormat = SonoraDefaultsKey.exportFormat
+        static let autoSave = SonoraDefaultsKey.autoSaveToLibrary
     }
 
     init(defaults: UserDefaults = .standard, libraryStore: SpeechLibraryStore? = nil, ttsClient: GeminiTTSClient = GeminiTTSClient()) {
+        SonoraDefaultsMigration.migrateIfNeeded(defaults: defaults)
         self.userDefaults = defaults
         self.apiKeyStore = APIKeyStore(defaults: defaults)
         self.libraryStore = libraryStore ?? SpeechLibraryStore()

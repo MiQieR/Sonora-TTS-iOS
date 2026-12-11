@@ -52,10 +52,11 @@ struct StylePreset: Identifiable, Codable, Hashable {
 final class StylePresetStore: ObservableObject {
     @Published private(set) var presets: [StylePreset] = []
 
-    private let storageKey = "gemini_tts_style_presets_v1"
+    private let storageKey = SonoraDefaultsKey.stylePresets
     private let defaults: UserDefaults
 
     init(defaults: UserDefaults = .standard) {
+        SonoraDefaultsMigration.migrateIfNeeded(defaults: defaults)
         self.defaults = defaults
         load()
     }

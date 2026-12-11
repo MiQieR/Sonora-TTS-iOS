@@ -1,9 +1,9 @@
 import XCTest
 import SwiftUI
 import Combine
-@testable import GeminiTTS
+@testable import Sonora
 
-final class GeminiTTSTests: XCTestCase {
+final class SonoraTests: XCTestCase {
     func testFiveOfficialModelsPresent() {
         let all = GeminiTTSModel.allCases
         XCTAssertEqual(all.count, 5)
@@ -618,7 +618,7 @@ final class GeminiTTSTests: XCTestCase {
         XCTAssertEqual(restored.recentVoices(limit: 4).map(\.name), ["Fenrir", "Puck", "Aoede", "Kore"])
 
         // 注入无效或重复名称时应自动去重过滤且不重复默认音色
-        defaults.set(["UnknownVoice", "Sulafat", "sulafat", "Kore"], forKey: "gemini_tts_recent_voices")
+        defaults.set(["UnknownVoice", "Sulafat", "sulafat", "Kore"], forKey: SonoraDefaultsKey.recentVoices)
         let sanitized = SynthesizeViewModel(defaults: defaults)
         XCTAssertEqual(sanitized.recentVoices(limit: 4).map(\.name), ["Sulafat", "Kore", "Zephyr", "Puck"])
     }
@@ -857,7 +857,7 @@ final class GeminiTTSTests: XCTestCase {
         srcState.exportFormat = .m4a
         srcState.autoSaveToLibrary = false
         srcState.audioPlayer.playbackRate = 1.5
-        srcDefaults.set(20.0, forKey: "gemini_tts_reader_font_size")
+        srcDefaults.set(20.0, forKey: SonoraDefaultsKey.readerFontSize)
         let customPreset = try XCTUnwrap(srcState.stylePresetStore.add(name: "有声书", instruction: "娓娓道来，节奏平稳"))
 
         let srcVM = SynthesizeViewModel(defaults: srcDefaults)
@@ -908,7 +908,7 @@ final class GeminiTTSTests: XCTestCase {
         XCTAssertEqual(dstState.exportFormat, .m4a)
         XCTAssertFalse(dstState.autoSaveToLibrary)
         XCTAssertEqual(dstState.audioPlayer.playbackRate, 1.5)
-        XCTAssertEqual(dstDefaults.double(forKey: "gemini_tts_reader_font_size"), 20.0)
+        XCTAssertEqual(dstDefaults.double(forKey: SonoraDefaultsKey.readerFontSize), 20.0)
         XCTAssertTrue(dstState.stylePresetStore.presets.contains(where: { $0.id == customPreset.id }))
 
         // 等待主线程通知刷新 SynthesizeViewModel
@@ -1054,6 +1054,57 @@ final class GeminiTTSTests: XCTestCase {
         defer { wrappedReport.cleanup() }
         XCTAssertEqual(wrappedReport.supportedModules.map(\.id), [SettingsBackupModule.moduleID])
         XCTAssertEqual(wrappedReport.unsupportedModules.map(\.id), [futureModule.id])
+    }
+
+    @MainActor
+    func testLegacyGeminiTTSDefaultsMigrateToSonoraKeysWithoutDataLoss() throws {
+        let suite = "legacy_migration_\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        let libDir = FileManager.default.temporaryDirectory.appendingPathComponent(suite, isDirectory: true)
+        defer {
+            defaults.removePersistentDomain(forName: suite)
+            try? FileManager.default.removeItem(at: libDir)
+        }
+
+        // 模拟旧版 1.0.7 写入的所有 gemini_tts_* 偏好、语气样板与 API 密钥元数据
+        defaults.set(AppAppearanceMode.dark.rawValue, forKey: "gemini_tts_appearance_mode")
+        defaults.set("https://legacy.example.org/tts", forKey: "gemini_tts_custom_base_url")
+        defaults.set(ExportAudioFormat.m4a.rawValue, forKey: "gemini_tts_export_format")
+        defaults.set(false, forKey: "gemini_tts_auto_save_library")
+        defaults.set(Float(1.5), forKey: "gemini_tts_playback_rate")
+        defaults.set(19.0, forKey: "gemini_tts_reader_font_size")
+        defaults.set(GeminiTTSModel.pro25.rawValue, forKey: "gemini_tts_selected_model")
+        defaults.set("Aoede", forKey: "gemini_tts_selected_voice")
+        defaults.set(["Aoede", "Fenrir"], forKey: "gemini_tts_recent_voices")
+        defaults.set("zh-CN", forKey: "gemini_tts_selected_language")
+
+        let legacyPreset = StylePreset(name: "旧版样板", instruction: "温和从容")
+        defaults.set(try JSONEncoder().encode([legacyPreset]), forKey: "gemini_tts_style_presets_v1")
+
+        let legacyKey = APIKeyItem(label: "旧版主力", rawKey: "LEGACY_SECRET_123456")
+        defaults.set(try JSONEncoder().encode([legacyKey]), forKey: "gemini_tts_api_key_metadata_v1")
+
+        // 初始化 AppState 与 SynthesizeViewModel 后，应无损读出并迁移至 sonora_* 键
+        let appState = AppState(defaults: defaults, libraryStore: SpeechLibraryStore(baseDirectory: libDir))
+        let vm = SynthesizeViewModel(defaults: defaults)
+
+        XCTAssertEqual(appState.appearanceMode, .dark)
+        XCTAssertEqual(appState.customBaseURL, "https://legacy.example.org/tts")
+        XCTAssertEqual(appState.exportFormat, .m4a)
+        XCTAssertFalse(appState.autoSaveToLibrary)
+        XCTAssertEqual(appState.audioPlayer.playbackRate, 1.5)
+        XCTAssertEqual(defaults.double(forKey: SonoraDefaultsKey.readerFontSize), 19.0)
+        XCTAssertEqual(appState.stylePresetStore.presets, [legacyPreset])
+        XCTAssertEqual(appState.apiKeyStore.keys.map(\.id), [legacyKey.id])
+        XCTAssertEqual(vm.selectedModel, .pro25)
+        XCTAssertEqual(vm.selectedVoice.name, "Aoede")
+        XCTAssertEqual(vm.recentVoices(limit: 2).map(\.name), ["Aoede", "Fenrir"])
+        XCTAssertEqual(vm.selectedLanguage.code, "zh-CN")
+
+        // 新键已写入后，再次迁移不会覆盖新值
+        appState.appearanceMode = .light
+        SonoraDefaultsMigration.migrateIfNeeded(defaults: defaults)
+        XCTAssertEqual(defaults.string(forKey: SonoraDefaultsKey.appearanceMode), AppAppearanceMode.light.rawValue)
     }
 
     private static func makeSingleEntryStoreZIP(entryName: String, content: Data) -> Data {

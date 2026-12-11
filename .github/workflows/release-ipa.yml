@@ -5,7 +5,7 @@ on:
     branches:
       - '**'
     paths:
-      - 'GeminiTTS/Resources/Info.plist'
+      - 'Sonora/Resources/Info.plist'
   workflow_dispatch:
     inputs:
       ref:
@@ -89,7 +89,8 @@ jobs:
           import subprocess
           from pathlib import Path
 
-          INFO_PLIST = "GeminiTTS/Resources/Info.plist"
+          INFO_PLIST = "Sonora/Resources/Info.plist"
+          LEGACY_INFO_PLISTS = (INFO_PLIST, "GeminiTTS/Resources/Info.plist")
           ZERO_SHA = "0" * 40
 
 
@@ -113,17 +114,19 @@ jobs:
 
 
           def read_version_at(ref: str) -> str | None:
-              res = subprocess.run(
-                  ["git", "show", f"{ref}:{INFO_PLIST}"],
-                  capture_output=True,
-              )
-              if res.returncode != 0:
-                  return None
-              try:
-                  ver, _, _ = read_plist_bytes(res.stdout)
-                  return ver
-              except Exception:
-                  return None
+              for candidate in LEGACY_INFO_PLISTS:
+                  res = subprocess.run(
+                      ["git", "show", f"{ref}:{candidate}"],
+                      capture_output=True,
+                  )
+                  if res.returncode != 0:
+                      continue
+                  try:
+                      ver, _, _ = read_plist_bytes(res.stdout)
+                      return ver
+                  except Exception:
+                      continue
+              return None
 
 
           def set_output(name: str, value: str) -> None:
@@ -332,13 +335,9 @@ jobs:
           APP_SLUG: ${{ needs.detect.outputs.app_slug }}
           RELEASE_NOTES: ${{ needs.detect.outputs.release_notes }}
         run: |
-          SRC_IPA=""
-          if [ -f dist/Sonora-unsigned.ipa ]; then
-            SRC_IPA="dist/Sonora-unsigned.ipa"
-          elif [ -f dist/GeminiTTS-unsigned.ipa ]; then
-            SRC_IPA="dist/GeminiTTS-unsigned.ipa"
-          else
-            echo "ERROR: Built unsigned IPA not found in dist/" >&2
+          SRC_IPA="dist/Sonora-unsigned.ipa"
+          if [ ! -f "$SRC_IPA" ]; then
+            echo "ERROR: Built unsigned IPA not found at $SRC_IPA" >&2
             ls -la dist/ || true
             exit 1
           fi

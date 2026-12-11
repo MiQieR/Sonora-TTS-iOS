@@ -177,7 +177,7 @@ enum AudioCodec {
         format: ExportAudioFormat
     ) async throws -> [URL] {
         let batchDir = FileManager.default.temporaryDirectory
-            .appendingPathComponent("GeminiTTS_Export_\(UUID().uuidString)", isDirectory: true)
+            .appendingPathComponent("Sonora_Export_\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: batchDir, withIntermediateDirectories: true)
 
         var usedNames = Set<String>()
@@ -212,7 +212,7 @@ enum AudioCodec {
             .joined(separator: "_")
             .trimmingCharacters(in: .whitespacesAndNewlines)
         let trimmed = String(cleaned.prefix(40))
-        return trimmed.isEmpty ? "GeminiTTS_\(Int(Date().timeIntervalSince1970))" : trimmed
+        return trimmed.isEmpty ? "Sonora_\(Int(Date().timeIntervalSince1970))" : trimmed
     }
 }
 

@@ -2,8 +2,8 @@
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
-PROJECT="$ROOT_DIR/GeminiTTS.xcodeproj"
-SCHEME="GeminiTTS"
+PROJECT="$ROOT_DIR/Sonora.xcodeproj"
+SCHEME="Sonora"
 BUILD_DIR="$ROOT_DIR/build/iphoneos"
 DIST_DIR="$ROOT_DIR/dist"
 IPA_PATH="$DIST_DIR/Sonora-unsigned.ipa"
@@ -26,7 +26,7 @@ xcodebuild \
   AD_HOC_CODE_SIGNING_ALLOWED=NO \
   build
 
-APP_PATH="$BUILD_DIR/Build/Products/Release-iphoneos/GeminiTTS.app"
+APP_PATH="$BUILD_DIR/Build/Products/Release-iphoneos/Sonora.app"
 if [ ! -d "$APP_PATH" ]; then
   echo "ERROR: Built app not found at $APP_PATH" >&2
   exit 1
@@ -34,9 +34,9 @@ fi
 
 echo "==> Packaging unsigned IPA..."
 mkdir -p "$DIST_DIR/Payload"
-cp -R "$APP_PATH" "$DIST_DIR/Payload/GeminiTTS.app"
+cp -R "$APP_PATH" "$DIST_DIR/Payload/Sonora.app"
 # Ensure no stray code signature artifacts remain
-rm -rf "$DIST_DIR/Payload/GeminiTTS.app/_CodeSignature"
+rm -rf "$DIST_DIR/Payload/Sonora.app/_CodeSignature"
 
 (
   cd "$DIST_DIR"

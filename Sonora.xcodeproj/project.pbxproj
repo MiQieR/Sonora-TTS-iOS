@@ -1,0 +1,556 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 56;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		17E9B39959640BD2AC1D8C7D /* SonoraApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F9B1A054735622BC7B302BD /* SonoraApp.swift */; };
+		B2B686B25BB58E4FCCCED514 /* Components.swift in Sources */ = {isa = PBXBuildFile; fileRef = DF55188F11F5F00F36A6871C /* Components.swift */; };
+		CB7914C80F6960672505C29A /* DesignTokens.swift in Sources */ = {isa = PBXBuildFile; fileRef = 55B9B1C16961B2853E9BB541 /* DesignTokens.swift */; };
+		32D42C96EC75C6BD0E2A9742 /* StudioArtwork.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4D808B80093EB13DB32C10A6 /* StudioArtwork.swift */; };
+		BCDB7DD44A7D79238F412C97 /* APIKeyItem.swift in Sources */ = {isa = PBXBuildFile; fileRef = 852304C785512AE913D197C8 /* APIKeyItem.swift */; };
+		AEC8F0EDA8C0C6522558D43B /* GeneratedSpeechItem.swift in Sources */ = {isa = PBXBuildFile; fileRef = E73ABF2DA1703723D723AEF8 /* GeneratedSpeechItem.swift */; };
+		292BEA818B585CA71FBDE69C /* StylePreset.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8AC9606B94C3922B66CD6689 /* StylePreset.swift */; };
+		82EF353B5553BD5D953ACDE6 /* TTSLanguage.swift in Sources */ = {isa = PBXBuildFile; fileRef = B75FC586CA1965603293FA00 /* TTSLanguage.swift */; };
+		0A8617B5E6608F285B3EB6A9 /* TTSModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1171AFD80A6D74BF96566FC /* TTSModel.swift */; };
+		460F3731DE11F2488955B1D6 /* TTSVoice.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7AE085683CDC3033F29447FA /* TTSVoice.swift */; };
+		16A90BE04B6F28AEA5213F3F /* TranscriptTimeline.swift in Sources */ = {isa = PBXBuildFile; fileRef = D024D978E57DA23057BCEFAC /* TranscriptTimeline.swift */; };
+		0D5340EAE9F480D83729D780 /* AppBackupService.swift in Sources */ = {isa = PBXBuildFile; fileRef = A6116032EC40EE292228D4E8 /* AppBackupService.swift */; };
+		32E507CC170287F98CC23BF7 /* AppUpdateChecker.swift in Sources */ = {isa = PBXBuildFile; fileRef = 595AEBA81211350F580635C8 /* AppUpdateChecker.swift */; };
+		9501E498AB6FF93315901A8B /* AudioCodec.swift in Sources */ = {isa = PBXBuildFile; fileRef = DF6EC49250F42F7B230AB236 /* AudioCodec.swift */; };
+		9547928AA432EE6F4D19A999 /* AudioPlayerManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 803D5B1675A3F98D2AFDE8DA /* AudioPlayerManager.swift */; };
+		167A9200EDB1C750117266B5 /* GeminiTTSClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 088C894AFA17CCF864B48EC6 /* GeminiTTSClient.swift */; };
+		BAE052FD9D94397C2C4A94FF /* KeychainStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = BE34BE867D610731AB98632A /* KeychainStore.swift */; };
+		B1BA0E56B45778AAF2F7E0CD /* SonoraPreferences.swift in Sources */ = {isa = PBXBuildFile; fileRef = 30BA36527898B80A9CC94EC9 /* SonoraPreferences.swift */; };
+		EE66BD4D08AB29884DD71240 /* SpeechLibraryStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3A4B34046ED1B530C3BA37CC /* SpeechLibraryStore.swift */; };
+		BCC5A0BA622C2B1A32C992D3 /* VoiceSampleService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9186B4BF92BE7A89489E12DC /* VoiceSampleService.swift */; };
+		AEA59E8B8709022AD015E072 /* ZIPArchive.swift in Sources */ = {isa = PBXBuildFile; fileRef = BF104E2131DB0738015E9138 /* ZIPArchive.swift */; };
+		8D1DEF98DFBE187FDD0327E8 /* AppState.swift in Sources */ = {isa = PBXBuildFile; fileRef = 991F96B43763A56A421C0E9F /* AppState.swift */; };
+		F1A86A8825DFC75E5FA013C4 /* SynthesizeViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 53D2690F2AD1841D4DDD29EB /* SynthesizeViewModel.swift */; };
+		1C3689AC1BBEF3F42392FF3C /* LongTextEditor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 23CF944FB37D38BD24E731E5 /* LongTextEditor.swift */; };
+		F2D1923662FF917529ABC89A /* ShareSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6A47D0C3198BD290CC8C8795 /* ShareSheet.swift */; };
+		648B3E68BAF148198371F186 /* AudioPlayerDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C167FABB1C93BCCD83F7B55E /* AudioPlayerDetailView.swift */; };
+		08EB87610745526BFF08BF20 /* LibraryView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B69BCC6CDE19F18175F02CCA /* LibraryView.swift */; };
+		8C9662C64CA789E61F6E0B5F /* RootTabView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC1B9C1CD59690B121009F3A /* RootTabView.swift */; };
+		A3A1A6023C4BDAC6827B4697 /* DataBackupSheets.swift in Sources */ = {isa = PBXBuildFile; fileRef = 07C1FB87B665200FABEAAAD2 /* DataBackupSheets.swift */; };
+		31E83FB4BE0BC893D371043B /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1C54B30D0A535E7985646786 /* SettingsView.swift */; };
+		310FFE84880086C2D2096A5F /* StylePresetManagerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B699073D631317BECCCFEB3A /* StylePresetManagerView.swift */; };
+		EFAA5EA9398F4B423654CDEC /* LanguagePickerSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 64E6E424C2A348A76F5DAA9E /* LanguagePickerSheet.swift */; };
+		C3062032B91A62D33CE7C86F /* ModelPickerSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = FC75BD7DFB44BC4C90405F5E /* ModelPickerSheet.swift */; };
+		38DFCA159D3B43A9F5831ADF /* StudioVoiceTile.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6783F21703083CB6388D56A0 /* StudioVoiceTile.swift */; };
+		4FC88C45B3538A0019643FCD /* SynthesizeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A04CFAD2AC0B329F5372DF63 /* SynthesizeView.swift */; };
+		24D5645C30CF16F5923BA2FD /* VoicePickerSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB06DD04361B08C9E746F641 /* VoicePickerSheet.swift */; };
+		AA400DFD4219F700A8EA7668 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 86BE5228102BBE430BCEEA46 /* Assets.xcassets */; };
+		B8E27F5F751694375D0C5849 /* VoiceSamples in Resources */ = {isa = PBXBuildFile; fileRef = A764324B1FC2DC9A0E368127 /* VoiceSamples */; };
+		CCE3892051FA29208891B469 /* SonoraTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3C68322954B85A200BCD9C57 /* SonoraTests.swift */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		632419BB7A8167FC1F5E9CA0 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 98F54143AB4E86B28C3AFEE0 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = C13732C8E715C9BEE4FA51C9;
+			remoteInfo = Sonora;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXFileReference section */
+		8BCD5BC4CDFDF0918087C782 /* Sonora.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Sonora.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		F219C0274590DA45E4BEF1EA /* SonoraTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = SonoraTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		1F9B1A054735622BC7B302BD /* SonoraApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "SonoraApp.swift"; path = "Sonora/App/SonoraApp.swift"; sourceTree = SOURCE_ROOT; };
+		DF55188F11F5F00F36A6871C /* Components.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "Components.swift"; path = "Sonora/DesignSystem/Components.swift"; sourceTree = SOURCE_ROOT; };
+		55B9B1C16961B2853E9BB541 /* DesignTokens.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "DesignTokens.swift"; path = "Sonora/DesignSystem/DesignTokens.swift"; sourceTree = SOURCE_ROOT; };
+		4D808B80093EB13DB32C10A6 /* StudioArtwork.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "StudioArtwork.swift"; path = "Sonora/DesignSystem/StudioArtwork.swift"; sourceTree = SOURCE_ROOT; };
+		852304C785512AE913D197C8 /* APIKeyItem.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "APIKeyItem.swift"; path = "Sonora/Models/APIKeyItem.swift"; sourceTree = SOURCE_ROOT; };
+		E73ABF2DA1703723D723AEF8 /* GeneratedSpeechItem.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "GeneratedSpeechItem.swift"; path = "Sonora/Models/GeneratedSpeechItem.swift"; sourceTree = SOURCE_ROOT; };
+		8AC9606B94C3922B66CD6689 /* StylePreset.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "StylePreset.swift"; path = "Sonora/Models/StylePreset.swift"; sourceTree = SOURCE_ROOT; };
+		B75FC586CA1965603293FA00 /* TTSLanguage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "TTSLanguage.swift"; path = "Sonora/Models/TTSLanguage.swift"; sourceTree = SOURCE_ROOT; };
+		D1171AFD80A6D74BF96566FC /* TTSModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "TTSModel.swift"; path = "Sonora/Models/TTSModel.swift"; sourceTree = SOURCE_ROOT; };
+		7AE085683CDC3033F29447FA /* TTSVoice.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "TTSVoice.swift"; path = "Sonora/Models/TTSVoice.swift"; sourceTree = SOURCE_ROOT; };
+		D024D978E57DA23057BCEFAC /* TranscriptTimeline.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "TranscriptTimeline.swift"; path = "Sonora/Models/TranscriptTimeline.swift"; sourceTree = SOURCE_ROOT; };
+		A6116032EC40EE292228D4E8 /* AppBackupService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "AppBackupService.swift"; path = "Sonora/Services/AppBackupService.swift"; sourceTree = SOURCE_ROOT; };
+		595AEBA81211350F580635C8 /* AppUpdateChecker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "AppUpdateChecker.swift"; path = "Sonora/Services/AppUpdateChecker.swift"; sourceTree = SOURCE_ROOT; };
+		DF6EC49250F42F7B230AB236 /* AudioCodec.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "AudioCodec.swift"; path = "Sonora/Services/AudioCodec.swift"; sourceTree = SOURCE_ROOT; };
+		803D5B1675A3F98D2AFDE8DA /* AudioPlayerManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "AudioPlayerManager.swift"; path = "Sonora/Services/AudioPlayerManager.swift"; sourceTree = SOURCE_ROOT; };
+		088C894AFA17CCF864B48EC6 /* GeminiTTSClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "GeminiTTSClient.swift"; path = "Sonora/Services/GeminiTTSClient.swift"; sourceTree = SOURCE_ROOT; };
+		BE34BE867D610731AB98632A /* KeychainStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "KeychainStore.swift"; path = "Sonora/Services/KeychainStore.swift"; sourceTree = SOURCE_ROOT; };
+		30BA36527898B80A9CC94EC9 /* SonoraPreferences.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "SonoraPreferences.swift"; path = "Sonora/Services/SonoraPreferences.swift"; sourceTree = SOURCE_ROOT; };
+		3A4B34046ED1B530C3BA37CC /* SpeechLibraryStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "SpeechLibraryStore.swift"; path = "Sonora/Services/SpeechLibraryStore.swift"; sourceTree = SOURCE_ROOT; };
+		9186B4BF92BE7A89489E12DC /* VoiceSampleService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "VoiceSampleService.swift"; path = "Sonora/Services/VoiceSampleService.swift"; sourceTree = SOURCE_ROOT; };
+		BF104E2131DB0738015E9138 /* ZIPArchive.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "ZIPArchive.swift"; path = "Sonora/Services/ZIPArchive.swift"; sourceTree = SOURCE_ROOT; };
+		991F96B43763A56A421C0E9F /* AppState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "AppState.swift"; path = "Sonora/ViewModels/AppState.swift"; sourceTree = SOURCE_ROOT; };
+		53D2690F2AD1841D4DDD29EB /* SynthesizeViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "SynthesizeViewModel.swift"; path = "Sonora/ViewModels/SynthesizeViewModel.swift"; sourceTree = SOURCE_ROOT; };
+		23CF944FB37D38BD24E731E5 /* LongTextEditor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "LongTextEditor.swift"; path = "Sonora/Views/Components/LongTextEditor.swift"; sourceTree = SOURCE_ROOT; };
+		6A47D0C3198BD290CC8C8795 /* ShareSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "ShareSheet.swift"; path = "Sonora/Views/Components/ShareSheet.swift"; sourceTree = SOURCE_ROOT; };
+		C167FABB1C93BCCD83F7B55E /* AudioPlayerDetailView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "AudioPlayerDetailView.swift"; path = "Sonora/Views/Library/AudioPlayerDetailView.swift"; sourceTree = SOURCE_ROOT; };
+		B69BCC6CDE19F18175F02CCA /* LibraryView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "LibraryView.swift"; path = "Sonora/Views/Library/LibraryView.swift"; sourceTree = SOURCE_ROOT; };
+		BC1B9C1CD59690B121009F3A /* RootTabView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "RootTabView.swift"; path = "Sonora/Views/RootTabView.swift"; sourceTree = SOURCE_ROOT; };
+		07C1FB87B665200FABEAAAD2 /* DataBackupSheets.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "DataBackupSheets.swift"; path = "Sonora/Views/Settings/DataBackupSheets.swift"; sourceTree = SOURCE_ROOT; };
+		1C54B30D0A535E7985646786 /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "SettingsView.swift"; path = "Sonora/Views/Settings/SettingsView.swift"; sourceTree = SOURCE_ROOT; };
+		B699073D631317BECCCFEB3A /* StylePresetManagerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "StylePresetManagerView.swift"; path = "Sonora/Views/Settings/StylePresetManagerView.swift"; sourceTree = SOURCE_ROOT; };
+		64E6E424C2A348A76F5DAA9E /* LanguagePickerSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "LanguagePickerSheet.swift"; path = "Sonora/Views/Synthesize/LanguagePickerSheet.swift"; sourceTree = SOURCE_ROOT; };
+		FC75BD7DFB44BC4C90405F5E /* ModelPickerSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "ModelPickerSheet.swift"; path = "Sonora/Views/Synthesize/ModelPickerSheet.swift"; sourceTree = SOURCE_ROOT; };
+		6783F21703083CB6388D56A0 /* StudioVoiceTile.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "StudioVoiceTile.swift"; path = "Sonora/Views/Synthesize/StudioVoiceTile.swift"; sourceTree = SOURCE_ROOT; };
+		A04CFAD2AC0B329F5372DF63 /* SynthesizeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "SynthesizeView.swift"; path = "Sonora/Views/Synthesize/SynthesizeView.swift"; sourceTree = SOURCE_ROOT; };
+		BB06DD04361B08C9E746F641 /* VoicePickerSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "VoicePickerSheet.swift"; path = "Sonora/Views/Synthesize/VoicePickerSheet.swift"; sourceTree = SOURCE_ROOT; };
+		86BE5228102BBE430BCEEA46 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; name = "Assets.xcassets"; path = "Sonora/Resources/Assets.xcassets"; sourceTree = SOURCE_ROOT; };
+		A764324B1FC2DC9A0E368127 /* VoiceSamples */ = {isa = PBXFileReference; lastKnownFileType = folder; name = "VoiceSamples"; path = "Sonora/Resources/VoiceSamples"; sourceTree = SOURCE_ROOT; };
+		141BE85673A1D7CFB5CE3F07 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; name = "Info.plist"; path = "Sonora/Resources/Info.plist"; sourceTree = SOURCE_ROOT; };
+		3C68322954B85A200BCD9C57 /* SonoraTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "SonoraTests.swift"; path = "SonoraTests/SonoraTests.swift"; sourceTree = SOURCE_ROOT; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		0C7F27D735ED0D86190305F0 /* Frameworks */ = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+		4A675AF9B1361023D153D34C /* Frameworks */ = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		E50290A24C49A459B43487C5 = {
+			isa = PBXGroup;
+			children = (
+				69F8D45498D7E20DA99BB780 /* Sonora */,
+				BFC937463906E5DB7A02A37C /* SonoraTests */,
+				328EC33DF3954DC9B83FA285 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		328EC33DF3954DC9B83FA285 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				8BCD5BC4CDFDF0918087C782 /* Sonora.app */,
+				F219C0274590DA45E4BEF1EA /* SonoraTests.xctest */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		69F8D45498D7E20DA99BB780 /* Sonora */ = {
+			isa = PBXGroup;
+			children = (
+				1429A4B8C878551816829E6C /* App */,
+				92A50106D11F8F79EDD591B3 /* DesignSystem */,
+				FB9BF364CE5B032389A1CE95 /* Models */,
+				C85236F6BF031E3627C2B14F /* Services */,
+				7D2E22427C13428C4C46FC62 /* ViewModels */,
+				0486A1BEEE755D29212CB7B5 /* Views */,
+				DF3BF7B58F8BC170D2446A16 /* Resources */,
+			);
+			name = "Sonora";
+			sourceTree = "<group>";
+		};
+		1429A4B8C878551816829E6C /* App */ = {
+			isa = PBXGroup;
+			children = (
+				1F9B1A054735622BC7B302BD /* SonoraApp.swift */,
+			);
+			name = "App";
+			sourceTree = "<group>";
+		};
+		92A50106D11F8F79EDD591B3 /* DesignSystem */ = {
+			isa = PBXGroup;
+			children = (
+				DF55188F11F5F00F36A6871C /* Components.swift */,
+				55B9B1C16961B2853E9BB541 /* DesignTokens.swift */,
+				4D808B80093EB13DB32C10A6 /* StudioArtwork.swift */,
+			);
+			name = "DesignSystem";
+			sourceTree = "<group>";
+		};
+		FB9BF364CE5B032389A1CE95 /* Models */ = {
+			isa = PBXGroup;
+			children = (
+				852304C785512AE913D197C8 /* APIKeyItem.swift */,
+				E73ABF2DA1703723D723AEF8 /* GeneratedSpeechItem.swift */,
+				8AC9606B94C3922B66CD6689 /* StylePreset.swift */,
+				B75FC586CA1965603293FA00 /* TTSLanguage.swift */,
+				D1171AFD80A6D74BF96566FC /* TTSModel.swift */,
+				7AE085683CDC3033F29447FA /* TTSVoice.swift */,
+				D024D978E57DA23057BCEFAC /* TranscriptTimeline.swift */,
+			);
+			name = "Models";
+			sourceTree = "<group>";
+		};
+		DF3BF7B58F8BC170D2446A16 /* Resources */ = {
+			isa = PBXGroup;
+			children = (
+				86BE5228102BBE430BCEEA46 /* Assets.xcassets */,
+				A764324B1FC2DC9A0E368127 /* VoiceSamples */,
+				141BE85673A1D7CFB5CE3F07 /* Info.plist */,
+			);
+			name = "Resources";
+			sourceTree = "<group>";
+		};
+		C85236F6BF031E3627C2B14F /* Services */ = {
+			isa = PBXGroup;
+			children = (
+				A6116032EC40EE292228D4E8 /* AppBackupService.swift */,
+				595AEBA81211350F580635C8 /* AppUpdateChecker.swift */,
+				DF6EC49250F42F7B230AB236 /* AudioCodec.swift */,
+				803D5B1675A3F98D2AFDE8DA /* AudioPlayerManager.swift */,
+				088C894AFA17CCF864B48EC6 /* GeminiTTSClient.swift */,
+				BE34BE867D610731AB98632A /* KeychainStore.swift */,
+				30BA36527898B80A9CC94EC9 /* SonoraPreferences.swift */,
+				3A4B34046ED1B530C3BA37CC /* SpeechLibraryStore.swift */,
+				9186B4BF92BE7A89489E12DC /* VoiceSampleService.swift */,
+				BF104E2131DB0738015E9138 /* ZIPArchive.swift */,
+			);
+			name = "Services";
+			sourceTree = "<group>";
+		};
+		7D2E22427C13428C4C46FC62 /* ViewModels */ = {
+			isa = PBXGroup;
+			children = (
+				991F96B43763A56A421C0E9F /* AppState.swift */,
+				53D2690F2AD1841D4DDD29EB /* SynthesizeViewModel.swift */,
+			);
+			name = "ViewModels";
+			sourceTree = "<group>";
+		};
+		0486A1BEEE755D29212CB7B5 /* Views */ = {
+			isa = PBXGroup;
+			children = (
+				64DD2857B0B0F3300542C404 /* Components */,
+				BFCE1110E89755644FE7ED4F /* Library */,
+				BC1B9C1CD59690B121009F3A /* RootTabView.swift */,
+				40570A97E19EFA9BCBA8F50C /* Settings */,
+				C2235776728C964FBFA2C4A1 /* Synthesize */,
+			);
+			name = "Views";
+			sourceTree = "<group>";
+		};
+		64DD2857B0B0F3300542C404 /* Components */ = {
+			isa = PBXGroup;
+			children = (
+				23CF944FB37D38BD24E731E5 /* LongTextEditor.swift */,
+				6A47D0C3198BD290CC8C8795 /* ShareSheet.swift */,
+			);
+			name = "Components";
+			sourceTree = "<group>";
+		};
+		BFCE1110E89755644FE7ED4F /* Library */ = {
+			isa = PBXGroup;
+			children = (
+				C167FABB1C93BCCD83F7B55E /* AudioPlayerDetailView.swift */,
+				B69BCC6CDE19F18175F02CCA /* LibraryView.swift */,
+			);
+			name = "Library";
+			sourceTree = "<group>";
+		};
+		40570A97E19EFA9BCBA8F50C /* Settings */ = {
+			isa = PBXGroup;
+			children = (
+				07C1FB87B665200FABEAAAD2 /* DataBackupSheets.swift */,
+				1C54B30D0A535E7985646786 /* SettingsView.swift */,
+				B699073D631317BECCCFEB3A /* StylePresetManagerView.swift */,
+			);
+			name = "Settings";
+			sourceTree = "<group>";
+		};
+		C2235776728C964FBFA2C4A1 /* Synthesize */ = {
+			isa = PBXGroup;
+			children = (
+				64E6E424C2A348A76F5DAA9E /* LanguagePickerSheet.swift */,
+				FC75BD7DFB44BC4C90405F5E /* ModelPickerSheet.swift */,
+				6783F21703083CB6388D56A0 /* StudioVoiceTile.swift */,
+				A04CFAD2AC0B329F5372DF63 /* SynthesizeView.swift */,
+				BB06DD04361B08C9E746F641 /* VoicePickerSheet.swift */,
+			);
+			name = "Synthesize";
+			sourceTree = "<group>";
+		};
+		BFC937463906E5DB7A02A37C /* SonoraTests */ = {
+			isa = PBXGroup;
+			children = (
+				3C68322954B85A200BCD9C57 /* SonoraTests.swift */,
+			);
+			name = "SonoraTests";
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		C13732C8E715C9BEE4FA51C9 /* Sonora */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = A296CF4B7E708AB4E80076A9 /* Build configuration list for PBXNativeTarget "Sonora" */;
+			buildPhases = (
+				78FA0473450BEAD0DB82E3CF /* Sources */,
+				0C7F27D735ED0D86190305F0 /* Frameworks */,
+				FE3A9AA62E912D99594D3F9E /* Resources */,
+			);
+			buildRules = ();
+			dependencies = ();
+			name = Sonora;
+			productName = Sonora;
+			productReference = 8BCD5BC4CDFDF0918087C782 /* Sonora.app */;
+			productType = "com.apple.product-type.application";
+		};
+		64BCB755386F844C96A2A5B0 /* SonoraTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = BBD1A4309DD6635F34F23AFF /* Build configuration list for PBXNativeTarget "SonoraTests" */;
+			buildPhases = (
+				404CA01F755C58722EDD73EB /* Sources */,
+				4A675AF9B1361023D153D34C /* Frameworks */,
+				505FFA93A7FB229B699300E7 /* Resources */,
+			);
+			buildRules = ();
+			dependencies = (
+				87F75CA355C5294767588B49 /* PBXTargetDependency */,
+			);
+			name = SonoraTests;
+			productName = SonoraTests;
+			productReference = F219C0274590DA45E4BEF1EA /* SonoraTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		98F54143AB4E86B28C3AFEE0 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = 1;
+				LastSwiftUpdateCheck = 1600;
+				LastUpgradeCheck = 1600;
+				TargetAttributes = {
+					C13732C8E715C9BEE4FA51C9 = { CreatedOnToolsVersion = 16.0; };
+					64BCB755386F844C96A2A5B0 = { CreatedOnToolsVersion = 16.0; TestTargetID = C13732C8E715C9BEE4FA51C9; };
+				};
+			};
+			buildConfigurationList = 41A2CC2D5321B7BB2E956CA5 /* Build configuration list for PBXProject "Sonora" */;
+			compatibilityVersion = "Xcode 14.0";
+			developmentRegion = zh-Hans;
+			hasScannedForEncodings = 0;
+			knownRegions = (en, zh-Hans, Base);
+			mainGroup = E50290A24C49A459B43487C5;
+			productRefGroup = 328EC33DF3954DC9B83FA285 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				C13732C8E715C9BEE4FA51C9 /* Sonora */,
+				64BCB755386F844C96A2A5B0 /* SonoraTests */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		FE3A9AA62E912D99594D3F9E /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				AA400DFD4219F700A8EA7668 /* Assets.xcassets in Resources */,
+				B8E27F5F751694375D0C5849 /* VoiceSamples in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		505FFA93A7FB229B699300E7 /* Resources */ = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		78FA0473450BEAD0DB82E3CF /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				17E9B39959640BD2AC1D8C7D /* SonoraApp.swift in Sources */,
+				B2B686B25BB58E4FCCCED514 /* Components.swift in Sources */,
+				CB7914C80F6960672505C29A /* DesignTokens.swift in Sources */,
+				32D42C96EC75C6BD0E2A9742 /* StudioArtwork.swift in Sources */,
+				BCDB7DD44A7D79238F412C97 /* APIKeyItem.swift in Sources */,
+				AEC8F0EDA8C0C6522558D43B /* GeneratedSpeechItem.swift in Sources */,
+				292BEA818B585CA71FBDE69C /* StylePreset.swift in Sources */,
+				82EF353B5553BD5D953ACDE6 /* TTSLanguage.swift in Sources */,
+				0A8617B5E6608F285B3EB6A9 /* TTSModel.swift in Sources */,
+				460F3731DE11F2488955B1D6 /* TTSVoice.swift in Sources */,
+				16A90BE04B6F28AEA5213F3F /* TranscriptTimeline.swift in Sources */,
+				0D5340EAE9F480D83729D780 /* AppBackupService.swift in Sources */,
+				32E507CC170287F98CC23BF7 /* AppUpdateChecker.swift in Sources */,
+				9501E498AB6FF93315901A8B /* AudioCodec.swift in Sources */,
+				9547928AA432EE6F4D19A999 /* AudioPlayerManager.swift in Sources */,
+				167A9200EDB1C750117266B5 /* GeminiTTSClient.swift in Sources */,
+				BAE052FD9D94397C2C4A94FF /* KeychainStore.swift in Sources */,
+				B1BA0E56B45778AAF2F7E0CD /* SonoraPreferences.swift in Sources */,
+				EE66BD4D08AB29884DD71240 /* SpeechLibraryStore.swift in Sources */,
+				BCC5A0BA622C2B1A32C992D3 /* VoiceSampleService.swift in Sources */,
+				AEA59E8B8709022AD015E072 /* ZIPArchive.swift in Sources */,
+				8D1DEF98DFBE187FDD0327E8 /* AppState.swift in Sources */,
+				F1A86A8825DFC75E5FA013C4 /* SynthesizeViewModel.swift in Sources */,
+				1C3689AC1BBEF3F42392FF3C /* LongTextEditor.swift in Sources */,
+				F2D1923662FF917529ABC89A /* ShareSheet.swift in Sources */,
+				648B3E68BAF148198371F186 /* AudioPlayerDetailView.swift in Sources */,
+				08EB87610745526BFF08BF20 /* LibraryView.swift in Sources */,
+				8C9662C64CA789E61F6E0B5F /* RootTabView.swift in Sources */,
+				A3A1A6023C4BDAC6827B4697 /* DataBackupSheets.swift in Sources */,
+				31E83FB4BE0BC893D371043B /* SettingsView.swift in Sources */,
+				310FFE84880086C2D2096A5F /* StylePresetManagerView.swift in Sources */,
+				EFAA5EA9398F4B423654CDEC /* LanguagePickerSheet.swift in Sources */,
+				C3062032B91A62D33CE7C86F /* ModelPickerSheet.swift in Sources */,
+				38DFCA159D3B43A9F5831ADF /* StudioVoiceTile.swift in Sources */,
+				4FC88C45B3538A0019643FCD /* SynthesizeView.swift in Sources */,
+				24D5645C30CF16F5923BA2FD /* VoicePickerSheet.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		404CA01F755C58722EDD73EB /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				CCE3892051FA29208891B469 /* SonoraTests.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		87F75CA355C5294767588B49 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = C13732C8E715C9BEE4FA51C9 /* Sonora */;
+			targetProxy = 632419BB7A8167FC1F5E9CA0 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
+/* Begin XCBuildConfiguration section */
+		89E1FD6268CC0F221A2BE178 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				COPY_PHASE_STRIP = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				MTL_FAST_MATH = YES;
+				SDKROOT = iphoneos;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_TESTABILITY = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG $(inherited)";
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+			};
+			name = Debug;
+		};
+		E6DE6C99132752C914FEF632 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				COPY_PHASE_STRIP = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				MTL_FAST_MATH = YES;
+				SDKROOT = iphoneos;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_NS_ASSERTIONS = NO;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				VALIDATE_PRODUCT = YES;
+			};
+			name = Release;
+		};
+		E9B2E96ABC5F6856F2BE79CF /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CURRENT_PROJECT_VERSION = 9;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = "Sonora/Resources/Info.plist";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 1.0.7;
+				PRODUCT_BUNDLE_IDENTIFIER = "com.sonora.tts";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				ENABLE_TESTABILITY = YES;
+			};
+			name = Debug;
+		};
+		5A8C91857F674E16E2724F47 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CURRENT_PROJECT_VERSION = 9;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = "Sonora/Resources/Info.plist";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 1.0.7;
+				PRODUCT_BUNDLE_IDENTIFIER = "com.sonora.tts";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+			};
+			name = Release;
+		};
+		FCB48D8F88BCDB0ED9FADFD7 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				PRODUCT_BUNDLE_IDENTIFIER = "com.sonora.tts.tests";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Sonora.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/Sonora";
+			};
+			name = Debug;
+		};
+		942EEBBACD6C88CAE7F29B29 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				PRODUCT_BUNDLE_IDENTIFIER = "com.sonora.tts.tests";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Sonora.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/Sonora";
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		41A2CC2D5321B7BB2E956CA5 /* Build configuration list for PBXProject "Sonora" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				89E1FD6268CC0F221A2BE178 /* Debug */,
+				E6DE6C99132752C914FEF632 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		A296CF4B7E708AB4E80076A9 /* Build configuration list for PBXNativeTarget "Sonora" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				E9B2E96ABC5F6856F2BE79CF /* Debug */,
+				5A8C91857F674E16E2724F47 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		BBD1A4309DD6635F34F23AFF /* Build configuration list for PBXNativeTarget "SonoraTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				FCB48D8F88BCDB0ED9FADFD7 /* Debug */,
+				942EEBBACD6C88CAE7F29B29 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = 98F54143AB4E86B28C3AFEE0 /* Project object */;
+}

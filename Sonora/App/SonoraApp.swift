@@ -1,7 +1,7 @@
 import SwiftUI
 
 @main
-struct GeminiTTSApp: App {
+struct SonoraApp: App {
     @StateObject private var appState = AppState()
 
     var body: some Scene {

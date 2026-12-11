@@ -199,11 +199,11 @@ final class SettingsBackupModule: BackupModule {
     private static let fileName = "settings.json"
 
     private enum PrefKeys {
-        static let readerFontSize = "gemini_tts_reader_font_size"
-        static let selectedModel = "gemini_tts_selected_model"
-        static let selectedVoice = "gemini_tts_selected_voice"
-        static let recentVoices = "gemini_tts_recent_voices"
-        static let selectedLanguage = "gemini_tts_selected_language"
+        static let readerFontSize = SonoraDefaultsKey.readerFontSize
+        static let selectedModel = SonoraDefaultsKey.selectedModel
+        static let selectedVoice = SonoraDefaultsKey.selectedVoice
+        static let recentVoices = SonoraDefaultsKey.recentVoices
+        static let selectedLanguage = SonoraDefaultsKey.selectedLanguage
     }
 
     struct Payload: Codable, Equatable {
@@ -691,7 +691,7 @@ final class AppBackupService {
         let manifestData = try BackupCoding.encoder.encode(manifest)
         try manifestData.write(to: stagingDir.appendingPathComponent(Self.manifestFileName), options: .atomic)
 
-        let exportDir = outputDirectory ?? fm.temporaryDirectory.appendingPathComponent("GeminiTTS_Export_\(UUID().uuidString)", isDirectory: true)
+        let exportDir = outputDirectory ?? fm.temporaryDirectory.appendingPathComponent("Sonora_Export_\(UUID().uuidString)", isDirectory: true)
         try fm.createDirectory(at: exportDir, withIntermediateDirectories: true)
         let archiveURL = exportDir.appendingPathComponent(Self.makeArchiveFileName(for: date))
 
