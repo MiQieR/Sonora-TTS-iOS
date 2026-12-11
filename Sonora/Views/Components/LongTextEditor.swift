@@ -479,13 +479,14 @@ final class KeyboardTagAccessoryView: UIInputView {
         separatorView.translatesAutoresizingMaskIntoConstraints = false
         contentView.addSubview(separatorView)
 
-        // 右侧收起键盘图标按钮（使用系统标准 keyboard.chevron.compact.down）
+        // 右侧收起键盘图标按钮（使用系统标准 keyboard.chevron.compact.down，光学居中微调）
         var dismissConfig = UIButton.Configuration.plain()
         dismissConfig.buttonSize = .mini
-        let symbolConfig = UIImage.SymbolConfiguration(pointSize: 18.5, weight: .medium)
-        dismissConfig.image = UIImage(systemName: "keyboard.chevron.compact.down", withConfiguration: symbolConfig)
+        let symbolConfig = UIImage.SymbolConfiguration(pointSize: 15, weight: .medium, scale: .medium)
+        dismissConfig.image = UIImage(systemName: "keyboard.chevron.compact.down")
+        dismissConfig.preferredSymbolConfigurationForImage = symbolConfig
         dismissConfig.baseForegroundColor = .label
-        dismissConfig.contentInsets = .zero
+        dismissConfig.contentInsets = NSDirectionalEdgeInsets(top: 0, leading: 0, bottom: 3, trailing: 0)
         dismissConfig.background.backgroundColor = .clear
         dismissConfig.background.cornerRadius = (Self.pillHeight - 8) / 2
         dismissButton.configuration = dismissConfig
