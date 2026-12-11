@@ -32,6 +32,7 @@ struct SettingsView: View {
     }
 
     var body: some View {
+        let palette = appState.appTheme.palette
         NavigationStack {
             Form {
                 Section {
@@ -44,9 +45,9 @@ struct SettingsView: View {
                             }
                         } icon: {
                             Image(systemName: "key.fill")
-                                .foregroundStyle(DS.ColorToken.accent)
+                                .foregroundStyle(palette.accent)
                                 .frame(width: 32, height: 32)
-                                .background(DS.ColorToken.accentSurface, in: RoundedRectangle(cornerRadius: DS.Radius.sm))
+                                .background(palette.accentSurface, in: RoundedRectangle(cornerRadius: DS.Radius.sm))
                         }
                         .padding(.vertical, DS.Space.xs)
                     }
@@ -68,7 +69,7 @@ struct SettingsView: View {
                 } footer: {
                     Text("密钥保存在本机钥匙串。合成时按顺序使用已启用的密钥，失败后尝试下一条。")
                 }
-                .listRowBackground(DS.ColorToken.surface)
+                .listRowBackground(palette.surface)
 
                 Section {
                     Toggle("自动保存到语音库", isOn: $appState.autoSaveToLibrary)
@@ -82,18 +83,20 @@ struct SettingsView: View {
                         LabeledContent("语气样板", value: "\(presets.presets.count) 个")
                     }
                 } header: { StudioPanelTitle(title: "合成与播放", symbol: "waveform") }
-                .listRowBackground(DS.ColorToken.surface)
+                .listRowBackground(palette.surface)
                 Section {
-                    Picker("界面主题", selection: $appState.appearanceMode) {
+                    ThemeSelectorRow(selection: $appState.appTheme)
+                        .listRowInsets(EdgeInsets(top: 12, leading: 14, bottom: 12, trailing: 14))
+                    Picker("外观模式", selection: $appState.appearanceMode) {
                         ForEach(AppAppearanceMode.allCases) { Text($0.displayName).tag($0) }
                     }
                 } header: { StudioPanelTitle(title: "外观", symbol: "circle.lefthalf.filled") }
-                .listRowBackground(DS.ColorToken.surface)
+                .listRowBackground(palette.surface)
                 Section {
                     LabeledContent("语音库", value: "\(library.items.count) 条 · \(ByteCountFormatter.string(fromByteCount: library.totalStorageBytes, countStyle: .file))")
                     LabeledContent("离线试听", value: "\(Self.sampleCount) 种音色")
                 } header: { StudioPanelTitle(title: "本机信息", symbol: "internaldrive") }
-                .listRowBackground(DS.ColorToken.surface)
+                .listRowBackground(palette.surface)
 
                 Section {
                     Button { sheet = .exportData } label: {
@@ -123,7 +126,7 @@ struct SettingsView: View {
                     }
                     .disabled(isInspectingBackup)
                 } header: { StudioPanelTitle(title: "数据备份", symbol: "archivebox") }
-                .listRowBackground(DS.ColorToken.surface)
+                .listRowBackground(palette.surface)
 
                 Section {
                     if let version = Self.appVersion, let build = Self.appBuild {
@@ -164,10 +167,10 @@ struct SettingsView: View {
                         }
                     }
                 } header: { StudioPanelTitle(title: "关于", symbol: "info.circle") }
-                .listRowBackground(DS.ColorToken.surface)
+                .listRowBackground(palette.surface)
             }
             .scrollContentBackground(.hidden)
-            .background(DS.ColorToken.background)
+            .background { StudioAmbientBackground() }
             .textCase(nil)
             .navigationTitle("设置")
             .safeAreaInset(edge: .bottom, spacing: 0) {
@@ -201,6 +204,8 @@ struct SettingsView: View {
                 }
                 .presentationDetents([.medium, .large])
                 .presentationDragIndicator(.visible)
+                .tint(palette.accent)
+                .environment(\.appTheme, appState.appTheme)
                 .preferredColorScheme(appState.appearanceMode.colorScheme)
             }
             .fileImporter(
@@ -342,6 +347,134 @@ struct SettingsView: View {
     }
 }
 
+private struct ThemeSelectorRow: View {
+    @Binding var selection: AppTheme
+    @Environment(\.appTheme) private var activeTheme
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: DS.Space.sm) {
+            Text("主题风格")
+                .font(.subheadline.weight(.medium))
+                .foregroundStyle(activeTheme.palette.textPrimary)
+
+            HStack(spacing: DS.Space.md) {
+                ForEach(AppTheme.allCases) { theme in
+                    themeOptionCard(theme)
+                }
+            }
+        }
+    }
+
+    private func themeOptionCard(_ theme: AppTheme) -> some View {
+        let isSelected = selection == theme
+        let preview = theme.palette
+        let activePalette = activeTheme.palette
+
+        return Button {
+            guard selection != theme else { return }
+            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+            withAnimation(DS.Motion.quick) {
+                selection = theme
+            }
+        } label: {
+            VStack(alignment: .leading, spacing: DS.Space.sm) {
+                // 迷你界面缩略预览
+                VStack(spacing: 5) {
+                    HStack(spacing: 4) {
+                        RoundedRectangle(cornerRadius: 3, style: .continuous)
+                            .fill(preview.previewBrand)
+                            .frame(width: 14, height: 14)
+                            .overlay {
+                                Circle()
+                                    .fill(preview.previewHighlight)
+                                    .frame(width: 5, height: 5)
+                            }
+                        Capsule()
+                            .fill(preview.previewBrand.opacity(0.22))
+                            .frame(width: 28, height: 4)
+                        Spacer(minLength: 0)
+                        Circle()
+                            .fill(preview.previewAccent)
+                            .frame(width: 6, height: 6)
+                    }
+
+                    RoundedRectangle(cornerRadius: 6, style: .continuous)
+                        .fill(preview.previewBrand)
+                        .frame(height: 18)
+                        .overlay(alignment: .leading) {
+                            HStack(spacing: 4) {
+                                Capsule()
+                                    .fill(preview.previewHighlight)
+                                    .frame(width: 20, height: 3.5)
+                                Spacer(minLength: 0)
+                                HStack(spacing: 2) {
+                                    Capsule().fill(preview.previewHighlight.opacity(0.6)).frame(width: 2, height: 6)
+                                    Capsule().fill(preview.previewHighlight).frame(width: 2, height: 10)
+                                    Capsule().fill(preview.previewHighlight.opacity(0.75)).frame(width: 2, height: 7)
+                                }
+                            }
+                            .padding(.horizontal, 6)
+                        }
+
+                    RoundedRectangle(cornerRadius: 6, style: .continuous)
+                        .fill(preview.previewSurface)
+                        .frame(height: 22)
+                        .overlay(alignment: .trailing) {
+                            Capsule()
+                                .fill(preview.previewAccent)
+                                .frame(width: 24, height: 8)
+                                .padding(.trailing, 5)
+                        }
+                        .overlay {
+                            RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                .strokeBorder(preview.previewBorder, lineWidth: 0.5)
+                        }
+                }
+                .padding(8)
+                .background(preview.previewBackground, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                .overlay {
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .strokeBorder(preview.previewBorder, lineWidth: 0.75)
+                }
+
+                HStack(spacing: DS.Space.xs) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(theme.displayName)
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(activePalette.textPrimary)
+                        Text(theme.subtitle)
+                            .font(.caption2)
+                            .foregroundStyle(activePalette.textSecondary)
+                            .lineLimit(1)
+                    }
+                    Spacer(minLength: 0)
+                    Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
+                        .font(.system(size: 18))
+                        .foregroundStyle(isSelected ? activePalette.brandPrimary : activePalette.hairlineStrong)
+                }
+            }
+            .padding(10)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(
+                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    .fill(isSelected ? activePalette.surfaceSecondary : activePalette.surface)
+            )
+            .overlay {
+                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    .strokeBorder(
+                        isSelected ? activePalette.brandPrimary : activePalette.hairline,
+                        lineWidth: isSelected ? 1.5 : activePalette.cardBorderWidth
+                    )
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(DSButtonStyle())
+        .accessibilityLabel("\(theme.displayName)主题，\(theme.subtitle)")
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+        .accessibilityIdentifier("settings.theme.\(theme.rawValue)")
+    }
+}
+
 private struct PlaybackRateSetting: View {
     @EnvironmentObject private var player: AudioPlayerManager
 
@@ -357,6 +490,7 @@ private struct PlaybackRateSetting: View {
 private struct KeyEditorSheet: View {
     let existing: APIKeyItem?
     @EnvironmentObject private var store: APIKeyStore
+    @Environment(\.appTheme) private var theme
     @Environment(\.dismiss) private var dismiss
     @State private var label: String
     @State private var rawKey = ""
@@ -400,6 +534,8 @@ private struct KeyEditorSheet: View {
             }
             .navigationTitle(existing == nil ? "添加密钥" : "编辑密钥")
             .navigationBarTitleDisplayMode(.inline)
+            .scrollContentBackground(.hidden)
+            .background(theme.palette.background)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
@@ -421,6 +557,7 @@ private struct KeyEditorSheet: View {
 private struct BatchImportKeysSheet: View {
     @EnvironmentObject private var appState: AppState
     @EnvironmentObject private var store: APIKeyStore
+    @Environment(\.appTheme) private var theme
     @Environment(\.dismiss) private var dismiss
     @State private var keys = ""
     @State private var error: String?
@@ -446,6 +583,8 @@ private struct BatchImportKeysSheet: View {
             }
             .navigationTitle("批量导入")
             .navigationBarTitleDisplayMode(.inline)
+            .scrollContentBackground(.hidden)
+            .background(theme.palette.background)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
@@ -486,6 +625,7 @@ private struct APIKeyCreationGuideText: View {
 
 private struct BaseURLEditorSheet: View {
     @Binding var baseURL: String
+    @Environment(\.appTheme) private var theme
     @Environment(\.dismiss) private var dismiss
     @State private var draft: String
 
@@ -517,6 +657,8 @@ private struct BaseURLEditorSheet: View {
             }
             .navigationTitle("API 服务器地址")
             .navigationBarTitleDisplayMode(.inline)
+            .scrollContentBackground(.hidden)
+            .background(theme.palette.background)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
@@ -533,6 +675,7 @@ private struct BaseURLEditorSheet: View {
 
 private struct UpdateAvailableSheet: View {
     let info: AppUpdateInfo
+    @Environment(\.appTheme) private var theme
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
     @State private var selectedChannel: Channel
@@ -627,7 +770,7 @@ private struct UpdateAvailableSheet: View {
                 }
                 .padding(DS.Space.lg)
             }
-            .background(DS.ColorToken.background)
+            .background(theme.palette.background)
             .navigationTitle("发现新版本")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

@@ -47,7 +47,7 @@ struct LibraryView: View {
     var body: some View {
         NavigationStack {
             ZStack {
-                DS.ColorToken.background.ignoresSafeArea()
+                StudioAmbientBackground()
 
                 if libraryStore.items.isEmpty {
                     emptyStateView
@@ -276,12 +276,16 @@ struct LibraryView: View {
         isSelecting: Bool,
         isSelected: Bool
     ) -> some View {
-        VStack(alignment: .leading, spacing: DS.Space.md) {
+        let palette = appState.appTheme.palette
+        let warm = appState.appTheme.usesWarmPaperStyle
+        let radius: CGFloat = warm ? 18 : DS.Radius.lg
+
+        return VStack(alignment: .leading, spacing: DS.Space.md) {
             HStack(alignment: .top, spacing: DS.Space.md) {
                 if isSelecting {
                     Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
                         .font(.system(size: 22))
-                        .foregroundStyle(isSelected ? DS.ColorToken.accent : DS.ColorToken.textTertiary)
+                        .foregroundStyle(isSelected ? palette.brandPrimary : palette.textTertiary)
                         .frame(width: DS.Touch.minTarget, height: DS.Touch.minTarget)
                 } else {
                     Button {
@@ -292,10 +296,10 @@ struct LibraryView: View {
                             .overlay(alignment: .bottomTrailing) {
                                 Image(systemName: isPlaying ? "pause.fill" : "play.fill")
                                     .font(.caption2.bold())
-                                    .foregroundStyle(.white)
+                                    .foregroundStyle(palette.brandForeground)
                                     .frame(width: 22, height: 22)
-                                    .background(DS.ColorToken.accentFill, in: Circle())
-                                    .overlay { Circle().strokeBorder(.white, lineWidth: 1) }
+                                    .background(palette.brandFill, in: Circle())
+                                    .overlay { Circle().strokeBorder(palette.surface, lineWidth: 1.5) }
                             }
                             .contentShape(Rectangle())
                     }
@@ -382,14 +386,19 @@ struct LibraryView: View {
         }
         .padding(DS.Space.lg)
         .background(
-            RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous)
-                .fill(DS.ColorToken.surface)
+            RoundedRectangle(cornerRadius: radius, style: .continuous)
+                .fill(palette.surface)
+                .shadow(
+                    color: scheme == .dark ? .clear : palette.cardShadowLightColor,
+                    radius: palette.cardShadowRadius,
+                    y: palette.cardShadowYOffset
+                )
         )
         .overlay(
-            RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous)
+            RoundedRectangle(cornerRadius: radius, style: .continuous)
                 .strokeBorder(
-                    isSelecting && isSelected ? DS.ColorToken.accent : DS.ColorToken.hairline,
-                    lineWidth: isSelecting && isSelected ? 1.5 : 0.5
+                    isSelecting && isSelected ? palette.brandPrimary : palette.hairline,
+                    lineWidth: isSelecting && isSelected ? 1.5 : palette.cardBorderWidth
                 )
         )
     }
@@ -510,12 +519,20 @@ struct LibraryView: View {
                         .font(.subheadline).foregroundStyle(DS.ColorToken.textSecondary)
                 }
                 Button { appState.selectedTab = .synthesize } label: {
+                    let palette = appState.appTheme.palette
                     Label("前往工作台", systemImage: "waveform")
                         .font(.subheadline.weight(.semibold))
                         .padding(.horizontal, DS.Space.xl)
                         .frame(minHeight: DS.Touch.minTarget)
                         .foregroundStyle(.white)
-                        .background(DS.ColorToken.accentFill, in: RoundedRectangle(cornerRadius: DS.Radius.md))
+                        .background(
+                            LinearGradient(
+                                colors: [palette.accentFillTop, palette.accentFill],
+                                startPoint: .top,
+                                endPoint: .bottom
+                            ),
+                            in: RoundedRectangle(cornerRadius: DS.Radius.md, style: .continuous)
+                        )
                 }
                 .buttonStyle(DSButtonStyle())
             }

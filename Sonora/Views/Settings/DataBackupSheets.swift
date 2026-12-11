@@ -61,6 +61,8 @@ struct ExportDataSheet: View {
             }
             .navigationTitle("导出数据")
             .navigationBarTitleDisplayMode(.inline)
+            .scrollContentBackground(.hidden)
+            .background(appState.appTheme.palette.background)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("取消") { dismiss() }
@@ -209,6 +211,8 @@ struct ImportDataSheet: View {
             }
             .navigationTitle("导入数据")
             .navigationBarTitleDisplayMode(.inline)
+            .scrollContentBackground(.hidden)
+            .background(appState.appTheme.palette.background)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("取消") { dismiss() }

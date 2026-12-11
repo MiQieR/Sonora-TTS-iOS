@@ -3,6 +3,7 @@ import Foundation
 /// Sonora 统一的 UserDefaults 键名
 enum SonoraDefaultsKey {
     static let appearanceMode = "sonora_appearance_mode"
+    static let appTheme = "sonora_app_theme"
     static let customBaseURL = "sonora_custom_base_url"
     static let exportFormat = "sonora_export_format"
     static let autoSaveToLibrary = "sonora_auto_save_library"

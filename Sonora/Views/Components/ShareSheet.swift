@@ -20,8 +20,11 @@ struct MiniPlayerBar: View {
     @EnvironmentObject private var audioPlayer: AudioPlayerManager
     @EnvironmentObject private var library: SpeechLibraryStore
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.appTheme) private var theme
 
     var body: some View {
+        let palette = theme.palette
+        let warm = theme.usesWarmPaperStyle
         if case .speechItem(let source) = audioPlayer.activeSource,
            let item = library.items.first(where: { $0.id == source.id }) {
             VStack(spacing: 0) {
@@ -29,9 +32,9 @@ struct MiniPlayerBar: View {
                 GeometryReader { geo in
                     ZStack(alignment: .leading) {
                         Rectangle()
-                            .fill(DS.ColorToken.surfaceSecondary)
+                            .fill(palette.surfaceSecondary)
                         Rectangle()
-                            .fill(DS.ColorToken.accent)
+                            .fill(palette.accent)
                             .frame(width: geo.size.width * audioPlayer.progress)
                     }
                 }
@@ -45,10 +48,10 @@ struct MiniPlayerBar: View {
                         HStack(spacing: DS.Space.md) {
                             ZStack {
                                 RoundedRectangle(cornerRadius: DS.Radius.sm, style: .continuous)
-                                    .fill(DS.ColorToken.accent.opacity(0.12))
+                                    .fill(warm ? palette.brandBadgeBackground : palette.accent.opacity(0.12))
                                 Image(systemName: "waveform")
                                     .font(.system(size: 16, weight: .semibold))
-                                    .foregroundStyle(DS.ColorToken.accent)
+                                    .foregroundStyle(warm ? palette.brandBadgeForeground : palette.accent)
                             }
                             .frame(width: 36, height: 36)
 
@@ -56,7 +59,7 @@ struct MiniPlayerBar: View {
                                 Text(item.title)
                                     .font(DS.Typography.body(scheme))
                                     .fontWeight(.medium)
-                                    .foregroundStyle(DS.ColorToken.textPrimary)
+                                    .foregroundStyle(palette.textPrimary)
                                     .lineLimit(1)
                                 HStack(spacing: DS.Space.sm) {
                                     Text(item.voiceName)
@@ -65,7 +68,7 @@ struct MiniPlayerBar: View {
                                         .monospacedDigit()
                                 }
                                 .font(DS.Typography.caption(scheme))
-                                .foregroundStyle(DS.ColorToken.textSecondary)
+                                .foregroundStyle(palette.textSecondary)
                                 .lineLimit(1)
                             }
                             Spacer(minLength: 0)
@@ -77,7 +80,7 @@ struct MiniPlayerBar: View {
                     DSIconButton(
                         systemImage: audioPlayer.isPlaying ? "pause.fill" : "play.fill",
                         accessibilityLabel: audioPlayer.isPlaying ? "暂停" : "播放",
-                        tint: DS.ColorToken.textPrimary
+                        tint: palette.textPrimary
                     ) {
                         audioPlayer.togglePlayPause()
                     }
@@ -85,7 +88,7 @@ struct MiniPlayerBar: View {
                     DSIconButton(
                         systemImage: "xmark",
                         accessibilityLabel: "关闭播放器",
-                        tint: DS.ColorToken.textSecondary
+                        tint: palette.textSecondary
                     ) {
                         audioPlayer.stop()
                     }
@@ -95,11 +98,16 @@ struct MiniPlayerBar: View {
             }
             .background(
                 RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous)
-                    .fill(DS.ColorToken.surface)
+                    .fill(palette.surface)
+                    .shadow(
+                        color: scheme == .dark ? .clear : palette.cardShadowLightColor,
+                        radius: palette.cardShadowRadius,
+                        y: palette.cardShadowYOffset
+                    )
             )
             .overlay(
                 RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous)
-                    .strokeBorder(DS.ColorToken.hairline, lineWidth: 0.5)
+                    .strokeBorder(palette.hairline, lineWidth: palette.cardBorderWidth)
             )
             .clipShape(RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous))
             .padding(.horizontal, DS.Space.lg)

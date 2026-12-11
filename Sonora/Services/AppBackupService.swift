@@ -208,6 +208,7 @@ final class SettingsBackupModule: BackupModule {
 
     struct Payload: Codable, Equatable {
         let appearanceMode: String?
+        let appTheme: String?
         let customBaseURL: String?
         let exportFormat: String?
         let autoSaveToLibrary: Bool?
@@ -245,6 +246,7 @@ final class SettingsBackupModule: BackupModule {
 
         let payload = Payload(
             appearanceMode: appState.appearanceMode.rawValue,
+            appTheme: appState.appTheme.rawValue,
             customBaseURL: appState.customBaseURL,
             exportFormat: appState.exportFormat.rawValue,
             autoSaveToLibrary: appState.autoSaveToLibrary,
@@ -292,6 +294,9 @@ final class SettingsBackupModule: BackupModule {
 
         if let rawAppearance = payload.appearanceMode, let mode = AppAppearanceMode(rawValue: rawAppearance) {
             appState.appearanceMode = mode
+        }
+        if let rawTheme = payload.appTheme, let theme = AppTheme(rawValue: rawTheme) {
+            appState.appTheme = theme
         }
         if let rawURL = payload.customBaseURL, let validated = GeminiTTSClient.validatedBaseURL(rawURL) {
             appState.customBaseURL = validated

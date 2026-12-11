@@ -1,21 +1,37 @@
 import SwiftUI
 
-/// 纯平卡片：0.5pt Retina 微边框 + 连续曲率圆角 + 对称内边距
+/// 纯平/纸面自适应卡片：科技主题保持 0.5pt 纯平微框，森纸主题呈现 1pt 暖线与柔和纸面投影
 struct DSCard<Content: View>: View {
     var padding: CGFloat = DS.Space.lg
     var radius: CGFloat = DS.Radius.lg
     @ViewBuilder let content: () -> Content
 
+    @Environment(\.appTheme) private var theme
+    @Environment(\.colorScheme) private var scheme
+
+    private var effectiveRadius: CGFloat {
+        if theme.usesWarmPaperStyle && radius == DS.Radius.lg {
+            return 18
+        }
+        return radius
+    }
+
     var body: some View {
+        let palette = theme.palette
         content()
             .padding(padding)
             .background(
-                RoundedRectangle(cornerRadius: radius, style: .continuous)
-                    .fill(DS.ColorToken.surface)
+                RoundedRectangle(cornerRadius: effectiveRadius, style: .continuous)
+                    .fill(palette.surface)
+                    .shadow(
+                        color: scheme == .dark ? .clear : palette.cardShadowLightColor,
+                        radius: palette.cardShadowRadius,
+                        y: palette.cardShadowYOffset
+                    )
             )
             .overlay(
-                RoundedRectangle(cornerRadius: radius, style: .continuous)
-                    .strokeBorder(DS.ColorToken.hairline, lineWidth: 0.5)
+                RoundedRectangle(cornerRadius: effectiveRadius, style: .continuous)
+                    .strokeBorder(palette.hairline, lineWidth: palette.cardBorderWidth)
             )
     }
 }
@@ -42,10 +58,14 @@ struct DSPrimaryButton: View {
     let action: () -> Void
 
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.appTheme) private var theme
 
     private var effectivelyDisabled: Bool { isDisabled || isLoading }
 
     var body: some View {
+        let palette = theme.palette
+        let disabledAppearance = isDisabled && !isLoading
+
         Button {
             guard !effectivelyDisabled else { return }
             UIImpactFeedbackGenerator(style: .medium).impactOccurred()
@@ -74,10 +94,35 @@ struct DSPrimaryButton: View {
             .frame(maxWidth: .infinity)
             .padding(.vertical, DS.Space.sm)
             .frame(minHeight: DS.Touch.primaryButtonHeight)
-            .background(
-                RoundedRectangle(cornerRadius: DS.Radius.md, style: .continuous)
-                    .fill(isDisabled && !isLoading ? DS.ColorToken.textTertiary : DS.ColorToken.accentFill)
-            )
+            .background {
+                if disabledAppearance {
+                    RoundedRectangle(cornerRadius: DS.Radius.md, style: .continuous)
+                        .fill(palette.textTertiary)
+                } else if theme.usesWarmPaperStyle {
+                    RoundedRectangle(cornerRadius: DS.Radius.md, style: .continuous)
+                        .fill(
+                            LinearGradient(
+                                colors: [palette.accentFillTop, palette.accentFill],
+                                startPoint: .top,
+                                endPoint: .bottom
+                            )
+                        )
+                        .shadow(
+                            color: scheme == .dark ? .clear : palette.accentDark.opacity(0.28),
+                            radius: 10,
+                            y: 5
+                        )
+                } else {
+                    RoundedRectangle(cornerRadius: DS.Radius.md, style: .continuous)
+                        .fill(palette.accentFill)
+                }
+            }
+            .overlay {
+                if theme.usesWarmPaperStyle && !disabledAppearance {
+                    RoundedRectangle(cornerRadius: DS.Radius.md, style: .continuous)
+                        .strokeBorder(.white.opacity(0.18), lineWidth: 0.75)
+                }
+            }
         }
         .buttonStyle(DSButtonStyle(isDisabled: effectivelyDisabled))
         .disabled(effectivelyDisabled)
@@ -89,12 +134,15 @@ struct DSPrimaryButton: View {
 struct DSIconButton: View {
     let systemImage: String
     var accessibilityLabel: String
-    var tint: Color = DS.ColorToken.textPrimary
+    var tint: Color? = nil
     var background: Color = .clear
     var isLoading: Bool = false
     let action: () -> Void
 
+    @Environment(\.appTheme) private var theme
+
     var body: some View {
+        let resolvedTint = tint ?? theme.palette.textPrimary
         Button {
             UIImpactFeedbackGenerator(style: .light).impactOccurred()
             action()
@@ -103,11 +151,11 @@ struct DSIconButton: View {
                 if isLoading {
                     ProgressView()
                         .scaleEffect(0.8)
-                        .tint(tint)
+                        .tint(resolvedTint)
                 } else {
                     Image(systemName: systemImage)
                         .font(.system(size: 16, weight: .medium))
-                        .foregroundStyle(tint)
+                        .foregroundStyle(resolvedTint)
                 }
             }
             .frame(width: DS.Touch.minTarget, height: DS.Touch.minTarget)
@@ -125,20 +173,22 @@ struct DSIconButton: View {
 /// 语义标签胶囊
 struct DSBadge: View {
     let text: String
-    var tint: Color = DS.ColorToken.textSecondary
-    var background: Color = DS.ColorToken.surfaceSecondary
+    var tint: Color? = nil
+    var background: Color? = nil
 
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.appTheme) private var theme
 
     var body: some View {
+        let palette = theme.palette
         Text(text)
             .font(DS.Typography.caption(scheme))
-            .foregroundStyle(tint)
+            .foregroundStyle(tint ?? palette.textSecondary)
             .padding(.horizontal, DS.Space.sm)
             .padding(.vertical, DS.Space.xs)
             .background(
-                RoundedRectangle(cornerRadius: DS.Radius.sm, style: .continuous)
-                    .fill(background)
+                RoundedRectangle(cornerRadius: theme.usesWarmPaperStyle ? DS.Radius.full : DS.Radius.sm, style: .continuous)
+                    .fill(background ?? palette.surfaceSecondary)
             )
     }
 }
@@ -156,6 +206,7 @@ struct ToastMessage: Equatable, Identifiable {
 struct DSToastBanner: View {
     let toast: ToastMessage
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.appTheme) private var theme
 
     private var iconName: String {
         switch toast.style {
@@ -165,35 +216,59 @@ struct DSToastBanner: View {
         }
     }
 
-    private var iconColor: Color {
+    private func indicatorColor(_ palette: ThemePalette) -> Color {
         switch toast.style {
-        case .info: return DS.ColorToken.accent
-        case .success: return DS.ColorToken.success
-        case .error: return DS.ColorToken.danger
+        case .info: return palette.accent
+        case .success: return palette.success
+        case .error: return palette.danger
         }
     }
 
     var body: some View {
+        let palette = theme.palette
+        let color = indicatorColor(palette)
+
         HStack(spacing: DS.Space.sm) {
-            Image(systemName: iconName)
-                .font(.system(size: 15, weight: .semibold))
-                .foregroundStyle(iconColor)
+            if theme.usesWarmPaperStyle {
+                Circle()
+                    .fill(color)
+                    .frame(width: 7, height: 7)
+                    .overlay {
+                        Circle()
+                            .stroke(color.opacity(0.24), lineWidth: 3)
+                    }
+            } else {
+                Image(systemName: iconName)
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(color)
+            }
             Text(toast.text)
                 .font(DS.Typography.body(scheme))
-                .foregroundStyle(DS.ColorToken.textPrimary)
+                .foregroundStyle(palette.textPrimary)
                 .lineLimit(2)
         }
         .padding(.horizontal, DS.Space.lg)
         .padding(.vertical, DS.Space.md)
-        .background(
-            Capsule(style: .continuous)
-                .fill(DS.ColorToken.surface)
-                .shadow(color: .black.opacity(scheme == .dark ? 0.45 : 0.12), radius: 14, y: 6)
-        )
-        .overlay(
-            Capsule(style: .continuous)
-                .strokeBorder(DS.ColorToken.hairline, lineWidth: 0.5)
-        )
+        .background {
+            if theme.usesWarmPaperStyle {
+                RoundedRectangle(cornerRadius: 13, style: .continuous)
+                    .fill(palette.surface.opacity(0.97))
+                    .shadow(color: .black.opacity(scheme == .dark ? 0.45 : 0.14), radius: 16, y: 8)
+            } else {
+                Capsule(style: .continuous)
+                    .fill(palette.surface)
+                    .shadow(color: .black.opacity(scheme == .dark ? 0.45 : 0.12), radius: 14, y: 6)
+            }
+        }
+        .overlay {
+            if theme.usesWarmPaperStyle {
+                RoundedRectangle(cornerRadius: 13, style: .continuous)
+                    .strokeBorder(palette.hairline, lineWidth: 1)
+            } else {
+                Capsule(style: .continuous)
+                    .strokeBorder(palette.hairline, lineWidth: 0.5)
+            }
+        }
         .allowsHitTesting(false)
     }
 }
@@ -202,17 +277,20 @@ struct DSSearchField: View {
     let prompt: String
     @Binding var text: String
 
+    @Environment(\.appTheme) private var theme
+
     var body: some View {
+        let palette = theme.palette
         HStack(spacing: DS.Space.sm) {
             Image(systemName: "magnifyingglass")
-                .foregroundStyle(.secondary)
+                .foregroundStyle(palette.textTertiary)
                 .accessibilityHidden(true)
             TextField(prompt, text: $text)
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
                 .submitLabel(.search)
             if !text.isEmpty {
-                DSIconButton(systemImage: "xmark.circle.fill", accessibilityLabel: "清除搜索", tint: DS.ColorToken.textSecondary) {
+                DSIconButton(systemImage: "xmark.circle.fill", accessibilityLabel: "清除搜索", tint: palette.textSecondary) {
                     text = ""
                 }
             }
@@ -221,19 +299,21 @@ struct DSSearchField: View {
         .padding(.leading, DS.Space.md)
         .padding(.trailing, DS.Space.xs)
         .frame(minHeight: DS.Touch.minTarget)
-        .background(DS.ColorToken.surface, in: RoundedRectangle(cornerRadius: DS.Radius.md))
+        .background(palette.surface, in: RoundedRectangle(cornerRadius: DS.Radius.md, style: .continuous))
         .overlay {
-            RoundedRectangle(cornerRadius: DS.Radius.md)
-                .strokeBorder(DS.ColorToken.hairline, lineWidth: 0.5)
+            RoundedRectangle(cornerRadius: DS.Radius.md, style: .continuous)
+                .strokeBorder(palette.hairline, lineWidth: palette.cardBorderWidth)
         }
     }
 }
 
-/// 0.5pt 水平分割线
+/// 精细水平分割线
 struct DSHairlineDivider: View {
+    @Environment(\.appTheme) private var theme
+
     var body: some View {
         Rectangle()
-            .fill(DS.ColorToken.hairline)
-            .frame(height: 0.5)
+            .fill(theme.palette.hairline)
+            .frame(height: theme.usesWarmPaperStyle ? 0.75 : 0.5)
     }
 }

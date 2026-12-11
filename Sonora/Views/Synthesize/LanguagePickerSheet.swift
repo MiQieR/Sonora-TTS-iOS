@@ -6,6 +6,7 @@ struct LanguagePickerSheet: View {
 
     @Environment(\.dismiss) private var dismiss
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.appTheme) private var theme
     @State private var searchText: String = ""
 
     private var filteredLanguages: [TTSLanguage] {
@@ -19,9 +20,11 @@ struct LanguagePickerSheet: View {
     }
 
     var body: some View {
+        let palette = theme.palette
+        let warm = theme.usesWarmPaperStyle
         NavigationStack {
             ZStack {
-                DS.ColorToken.background.ignoresSafeArea()
+                StudioAmbientBackground()
 
                 VStack(spacing: 0) {
                     DSSearchField(prompt: "搜索语言名称或代码", text: $searchText)
@@ -51,36 +54,36 @@ struct LanguagePickerSheet: View {
                                             HStack(spacing: DS.Space.sm) {
                                                 Text(lang.displayName)
                                                     .font(DS.Typography.title(scheme))
-                                                    .foregroundStyle(DS.ColorToken.textPrimary)
+                                                    .foregroundStyle(palette.textPrimary)
                                                 if lang.isAuto, let detected = detectedLanguageName {
                                                     DSBadge(
                                                         text: "当前文本：\(detected)",
-                                                        tint: DS.ColorToken.accent,
-                                                        background: DS.ColorToken.accent.opacity(0.10)
+                                                        tint: palette.accentDark,
+                                                        background: palette.accentSurface
                                                     )
                                                 }
                                             }
                                             Text(lang.isAuto ? "由 Gemini TTS 模型自动判定文本语种" : "\(lang.nativeName) · \(lang.code)")
                                                 .font(DS.Typography.caption(scheme))
-                                                .foregroundStyle(DS.ColorToken.textSecondary)
+                                                .foregroundStyle(palette.textSecondary)
                                         }
                                         Spacer(minLength: 0)
                                         Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
                                             .font(.system(size: 20))
-                                            .foregroundStyle(isSelected ? DS.ColorToken.accent : DS.ColorToken.hairline)
+                                            .foregroundStyle(isSelected ? palette.brandPrimary : palette.hairlineStrong)
                                     }
                                     .padding(.horizontal, DS.Space.lg)
                                     .padding(.vertical, DS.Space.md)
                                     .frame(minHeight: 56)
                                     .background(
-                                        RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous)
-                                            .fill(DS.ColorToken.surface)
+                                        RoundedRectangle(cornerRadius: warm ? 16 : DS.Radius.lg, style: .continuous)
+                                            .fill(palette.surface)
                                     )
                                     .overlay(
-                                        RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous)
+                                        RoundedRectangle(cornerRadius: warm ? 16 : DS.Radius.lg, style: .continuous)
                                             .strokeBorder(
-                                                isSelected ? DS.ColorToken.accent : DS.ColorToken.hairline,
-                                                lineWidth: isSelected ? 1.5 : 0.5
+                                                isSelected ? palette.brandPrimary : palette.hairline,
+                                                lineWidth: isSelected ? 1.5 : palette.cardBorderWidth
                                             )
                                     )
                                 }

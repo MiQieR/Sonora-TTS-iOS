@@ -4,11 +4,14 @@ struct ModelPickerSheet: View {
     @Binding var selectedModel: GeminiTTSModel
     @Environment(\.dismiss) private var dismiss
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.appTheme) private var theme
 
     var body: some View {
+        let palette = theme.palette
+        let warm = theme.usesWarmPaperStyle
         NavigationStack {
             ZStack {
-                DS.ColorToken.background.ignoresSafeArea()
+                StudioAmbientBackground()
 
                 ScrollView {
                     VStack(spacing: DS.Space.md) {
@@ -24,23 +27,23 @@ struct ModelPickerSheet: View {
                                         HStack(spacing: DS.Space.sm) {
                                             Text(model.displayName)
                                                 .font(DS.Typography.title(scheme))
-                                                .foregroundStyle(DS.ColorToken.textPrimary)
+                                                .foregroundStyle(palette.textPrimary)
                                             DSBadge(
                                                 text: model.badgeText,
-                                                tint: isSelected ? DS.ColorToken.accent : DS.ColorToken.textSecondary,
-                                                background: isSelected ? DS.ColorToken.accent.opacity(0.12) : DS.ColorToken.surfaceSecondary
+                                                tint: isSelected ? palette.accentDark : palette.textSecondary,
+                                                background: isSelected ? palette.accentSurface : palette.surfaceSecondary
                                             )
                                         }
 
                                         Text(model.summary)
                                             .font(DS.Typography.body(scheme))
-                                            .foregroundStyle(DS.ColorToken.textSecondary)
+                                            .foregroundStyle(palette.textSecondary)
                                             .lineSpacing(4)
                                             .fixedSize(horizontal: false, vertical: true)
 
                                         Text(model.rawValue)
                                             .font(.system(size: 12, weight: .regular, design: .monospaced))
-                                            .foregroundStyle(DS.ColorToken.textTertiary)
+                                            .foregroundStyle(palette.textTertiary)
                                             .padding(.top, 2)
                                     }
 
@@ -48,19 +51,19 @@ struct ModelPickerSheet: View {
 
                                     Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
                                         .font(.system(size: 20))
-                                        .foregroundStyle(isSelected ? DS.ColorToken.accent : DS.ColorToken.hairline)
+                                        .foregroundStyle(isSelected ? palette.brandPrimary : palette.hairlineStrong)
                                         .padding(.top, 2)
                                 }
                                 .padding(DS.Space.lg)
                                 .background(
-                                    RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous)
-                                        .fill(DS.ColorToken.surface)
+                                    RoundedRectangle(cornerRadius: warm ? 18 : DS.Radius.lg, style: .continuous)
+                                        .fill(palette.surface)
                                 )
                                 .overlay(
-                                    RoundedRectangle(cornerRadius: DS.Radius.lg, style: .continuous)
+                                    RoundedRectangle(cornerRadius: warm ? 18 : DS.Radius.lg, style: .continuous)
                                         .strokeBorder(
-                                            isSelected ? DS.ColorToken.accent : DS.ColorToken.hairline,
-                                            lineWidth: isSelected ? 1.5 : 0.5
+                                            isSelected ? palette.brandPrimary : palette.hairline,
+                                            lineWidth: isSelected ? 1.5 : palette.cardBorderWidth
                                         )
                                 )
                             }

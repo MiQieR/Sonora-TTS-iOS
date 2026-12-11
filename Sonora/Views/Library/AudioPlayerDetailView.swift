@@ -55,8 +55,9 @@ struct AudioPlayerDetailView: View {
     }
 
     var body: some View {
+        let palette = appState.appTheme.palette
         ZStack {
-            DS.ColorToken.background.ignoresSafeArea()
+            StudioAmbientBackground()
 
             VStack(spacing: 0) {
                 ScrollViewReader { proxy in
@@ -110,12 +111,12 @@ struct AudioPlayerDetailView: View {
                                         .font(DS.Typography.caption(scheme))
                                         .fontWeight(.semibold)
                                 }
-                                .foregroundStyle(.white)
+                                .foregroundStyle(palette.brandForeground)
                                 .padding(.horizontal, DS.Space.md)
                                 .frame(height: 36)
                                 .background(
                                     Capsule(style: .continuous)
-                                        .fill(DS.ColorToken.accentFill)
+                                        .fill(palette.brandFill)
                                         .shadow(color: .black.opacity(scheme == .dark ? 0.45 : 0.16), radius: 10, y: 4)
                                 )
                             }
@@ -305,11 +306,12 @@ struct AudioPlayerDetailView: View {
 
                 DSHairlineDivider()
 
-                // 独立 Equatable 视图：仅在 activeParagraphIndex 或字号变化时更新，彻底隔绝 100ms 进度刷新
+                // 独立 Equatable 视图：仅在 activeParagraphIndex、字号或主题变化时更新，彻底隔绝 100ms 进度刷新
                 TranscriptSegmentsList(
                     segments: timeline.segments,
                     activeIndex: activeParagraphIndex,
                     fontSize: scaledReaderSize * readerFontSize / 16,
+                    theme: appState.appTheme,
                     onTapSegment: { idx in
                         jumpToSegment(idx, proxy: proxy)
                     },
@@ -404,11 +406,12 @@ struct AudioPlayerDetailView: View {
                     }
                     appState.togglePlayLibraryItem(liveItem)
                 } label: {
+                    let palette = appState.appTheme.palette
                     Image(systemName: isPlaying ? "pause.fill" : "play.fill")
                         .font(.system(size: 24, weight: .semibold))
-                        .foregroundStyle(.white)
+                        .foregroundStyle(palette.brandForeground)
                         .frame(width: 60, height: 60)
-                        .background(Circle().fill(DS.ColorToken.accentFill))
+                        .background(Circle().fill(palette.brandFill))
                 }
                 .buttonStyle(DSButtonStyle())
                 .accessibilityLabel(isPlaying ? "暂停" : "播放")
@@ -428,8 +431,8 @@ struct AudioPlayerDetailView: View {
                 DSIconButton(
                     systemImage: "square.and.arrow.down",
                     accessibilityLabel: "导出音频文件",
-                    tint: DS.ColorToken.accent,
-                    background: DS.ColorToken.accent.opacity(0.10)
+                    tint: appState.appTheme.palette.accent,
+                    background: appState.appTheme.palette.accentSurface
                 ) {
                     appState.exportAudioFile(
                         wavURL: libraryStore.audioURL(for: liveItem),
@@ -451,6 +454,7 @@ private struct TranscriptSegmentsList: View, Equatable {
     let segments: [TranscriptSegment]
     let activeIndex: Int?
     let fontSize: CGFloat
+    let theme: AppTheme
     let onTapSegment: (Int) -> Void
     let onCopySegment: (String) -> Void
 
@@ -458,6 +462,7 @@ private struct TranscriptSegmentsList: View, Equatable {
         lhs.segments == rhs.segments
             && lhs.activeIndex == rhs.activeIndex
             && lhs.fontSize == rhs.fontSize
+            && lhs.theme == rhs.theme
     }
 
     var body: some View {
@@ -467,6 +472,7 @@ private struct TranscriptSegmentsList: View, Equatable {
                 TranscriptSegmentRow(
                     text: segment.text,
                     fontSize: fontSize,
+                    theme: theme,
                     isHighlighted: activeIndex == segment.id,
                     isDimmed: hasActive && activeIndex != segment.id,
                     onTap: { onTapSegment(segment.id) },
@@ -483,6 +489,7 @@ private struct TranscriptSegmentsList: View, Equatable {
 private struct TranscriptSegmentRow: View, Equatable {
     let text: String
     let fontSize: CGFloat
+    let theme: AppTheme
     let isHighlighted: Bool
     let isDimmed: Bool
     let onTap: () -> Void
@@ -491,17 +498,19 @@ private struct TranscriptSegmentRow: View, Equatable {
     static func == (lhs: Self, rhs: Self) -> Bool {
         lhs.text == rhs.text
             && lhs.fontSize == rhs.fontSize
+            && lhs.theme == rhs.theme
             && lhs.isHighlighted == rhs.isHighlighted
             && lhs.isDimmed == rhs.isDimmed
     }
 
     var body: some View {
+        let palette = theme.palette
         Button(action: onTap) {
             Text(text)
                 .font(.system(size: fontSize, weight: .regular))
                 .multilineTextAlignment(.leading)
                 .lineSpacing(fontSize * 0.55)
-                .foregroundStyle(isDimmed ? DS.ColorToken.textSecondary : DS.ColorToken.textPrimary)
+                .foregroundStyle(isDimmed ? palette.textSecondary : palette.textPrimary)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.leading, 14)
                 .padding(.trailing, 12)
@@ -509,9 +518,9 @@ private struct TranscriptSegmentRow: View, Equatable {
                 .background(alignment: .leading) {
                     if isHighlighted {
                         RoundedRectangle(cornerRadius: DS.Radius.sm, style: .continuous)
-                            .fill(DS.ColorToken.accent.opacity(0.11))
+                            .fill(palette.accent.opacity(0.11))
                         Capsule()
-                            .fill(DS.ColorToken.accent)
+                            .fill(palette.accent)
                             .frame(width: 3)
                             .padding(.vertical, 8)
                             .padding(.leading, 4)

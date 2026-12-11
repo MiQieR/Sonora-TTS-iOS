@@ -27,44 +27,34 @@ enum DS {
     }
 
     enum ColorToken {
-        static let accent = Color("AccentColor")
-        static let accentFill = Color(red: 0.451, green: 0.318, blue: 0.851)
-        static let accentSurface = adaptive(light: 0xF2EDFB, dark: 0x332A47)
+        private static var active: ThemePalette { AppTheme.current.palette }
 
-        static let background = adaptive(light: 0xF7F7FA, dark: 0x15131B)
-        static let surface = adaptive(light: 0xFFFFFF, dark: 0x211E29)
-        static let surfaceSecondary = adaptive(light: 0xF8F7FA, dark: 0x292532)
-        static let textPrimary = adaptive(light: 0x262433, dark: 0xF5F1FB)
-        static let textSecondary = adaptive(light: 0x625D70, dark: 0xC4BDCF)
-        static let textTertiary = adaptive(light: 0x706A7B, dark: 0xACA4B9)
-        static let hairline = adaptive(light: 0xDCD8E5, dark: 0x494352)
+        static var accent: Color { active.accent }
+        static var accentDark: Color { active.accentDark }
+        static var accentFillTop: Color { active.accentFillTop }
+        static var accentFill: Color { active.accentFill }
+        static var accentSurface: Color { active.accentSurface }
 
-        private static func adaptive(light: UInt32, dark: UInt32) -> Color {
-            Color(uiColor: UIColor { trait in
-                let rgb = trait.userInterfaceStyle == .dark ? dark : light
-                return UIColor(red: CGFloat((rgb >> 16) & 255) / 255,
-                               green: CGFloat((rgb >> 8) & 255) / 255,
-                               blue: CGFloat(rgb & 255) / 255, alpha: 1)
-            })
-        }
+        static var background: Color { active.background }
+        static var surface: Color { active.surface }
+        static var surfaceSecondary: Color { active.surfaceSecondary }
+        static var surfaceStrong: Color { active.surfaceStrong }
+        static var textPrimary: Color { active.textPrimary }
+        static var textSecondary: Color { active.textSecondary }
+        static var textTertiary: Color { active.textTertiary }
+        static var hairline: Color { active.hairline }
+        static var hairlineStrong: Color { active.hairlineStrong }
 
-        static let success = Color(uiColor: UIColor { trait in
-            trait.userInterfaceStyle == .dark
-                ? UIColor(red: 0.20, green: 0.78, blue: 0.45, alpha: 1)
-                : UIColor(red: 0.07, green: 0.55, blue: 0.28, alpha: 1)
-        })
+        static var brandPrimary: Color { active.brandPrimary }
+        static var brandFill: Color { active.brandFill }
+        static var brandForeground: Color { active.brandForeground }
+        static var brandHighlight: Color { active.brandHighlight }
+        static var brandBadgeBackground: Color { active.brandBadgeBackground }
+        static var brandBadgeForeground: Color { active.brandBadgeForeground }
 
-        static let warning = Color(uiColor: UIColor { trait in
-            trait.userInterfaceStyle == .dark
-                ? UIColor(red: 0.96, green: 0.68, blue: 0.18, alpha: 1)
-                : UIColor(red: 0.76, green: 0.46, blue: 0.02, alpha: 1)
-        })
-
-        static let danger = Color(uiColor: UIColor { trait in
-            trait.userInterfaceStyle == .dark
-                ? UIColor(red: 0.96, green: 0.35, blue: 0.35, alpha: 1)
-                : UIColor(red: 0.80, green: 0.15, blue: 0.15, alpha: 1)
-        })
+        static var success: Color { active.success }
+        static var warning: Color { active.warning }
+        static var danger: Color { active.danger }
     }
 
     /// 严格限定 4 档字阶，带暗色模式视网膜字重补偿

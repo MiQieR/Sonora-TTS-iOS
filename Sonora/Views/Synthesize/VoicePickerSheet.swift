@@ -26,7 +26,7 @@ struct VoicePickerSheet: View {
     var body: some View {
         NavigationStack {
             ZStack {
-                DS.ColorToken.background.ignoresSafeArea()
+                StudioAmbientBackground()
 
                 VStack(spacing: 0) {
                     VStack(spacing: DS.Space.md) {

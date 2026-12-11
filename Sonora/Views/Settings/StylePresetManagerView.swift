@@ -12,8 +12,9 @@ struct StylePresetManagerView: View {
     @State private var deletePreset: StylePreset?
 
     var body: some View {
+        let palette = appState.appTheme.palette
         ZStack {
-            DS.ColorToken.background.ignoresSafeArea()
+            StudioAmbientBackground()
 
             ScrollView {
                 VStack(spacing: DS.Space.lg) {
@@ -85,9 +86,13 @@ struct StylePresetManagerView: View {
         .navigationBarTitleDisplayMode(.inline)
         .sheet(isPresented: $showAddSheet) {
             AddOrEditStylePresetSheet(existing: nil)
+                .tint(palette.accent)
+                .environment(\.appTheme, appState.appTheme)
         }
         .sheet(item: $editingPreset) { preset in
             AddOrEditStylePresetSheet(existing: preset)
+                .tint(palette.accent)
+                .environment(\.appTheme, appState.appTheme)
         }
         .alert("删除语气样板？", isPresented: Binding(
             get: { deletePreset != nil }, set: { if !$0 { deletePreset = nil } }
@@ -205,7 +210,7 @@ private struct AddOrEditStylePresetSheet: View {
     var body: some View {
         NavigationStack {
             ZStack {
-                DS.ColorToken.background.ignoresSafeArea()
+                StudioAmbientBackground()
 
                 ScrollView {
                     VStack(alignment: .leading, spacing: DS.Space.lg) {

@@ -22,11 +22,12 @@ struct SynthesizeView: View {
     }
 
     var body: some View {
+        let palette = appState.appTheme.palette
         NavigationStack {
             GeometryReader { geometry in
                 workspace(wide: geometry.size.width >= 760 && !typeSize.isAccessibilitySize)
             }
-            .background(DS.ColorToken.background)
+            .background { StudioAmbientBackground() }
             .navigationTitle("工作台")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar(.hidden, for: .navigationBar)
@@ -60,6 +61,8 @@ struct SynthesizeView: View {
                         .presentationDetents([.large])
                     }
                 }
+                .tint(palette.accent)
+                .environment(\.appTheme, appState.appTheme)
                 .preferredColorScheme(appState.appearanceMode.colorScheme)
             }
         }
@@ -168,7 +171,7 @@ struct SynthesizeView: View {
                         text: $viewModel.inputText, isFocused: $editorFocused,
                         placeholder: "输入或粘贴要朗读的文字…",
                         showInlineTags: viewModel.selectedModel.isGemini38, inlineTags: InlineSpeechTag.gemini38Tags,
-                        appearanceMode: appState.appearanceMode, controller: editor
+                        appearanceMode: appState.appearanceMode, appTheme: appState.appTheme, controller: editor
                     )
                     .frame(height: typeSize.isAccessibilitySize ? 240 : 112)
                     .padding(.horizontal, DS.Space.xs)
@@ -187,14 +190,23 @@ struct SynthesizeView: View {
                         }
                     }
                     .font(.caption)
-                    .foregroundStyle(DS.ColorToken.textSecondary)
+                    .foregroundStyle(appState.appTheme.palette.textSecondary)
                     .padding(.horizontal, DS.Space.md)
                     .frame(minHeight: DS.Touch.minTarget)
                 }
-                .background(DS.ColorToken.surfaceSecondary, in: RoundedRectangle(cornerRadius: DS.Radius.sm))
+                .background(
+                    editorFocused && appState.appTheme.usesWarmPaperStyle
+                        ? appState.appTheme.palette.surface
+                        : appState.appTheme.palette.surfaceSecondary,
+                    in: RoundedRectangle(cornerRadius: appState.appTheme.usesWarmPaperStyle ? 14 : DS.Radius.sm, style: .continuous)
+                )
                 .overlay {
-                    RoundedRectangle(cornerRadius: DS.Radius.sm)
-                        .strokeBorder(editorFocused ? DS.ColorToken.accent : DS.ColorToken.hairline, lineWidth: editorFocused ? 1 : 0.5)
+                    let palette = appState.appTheme.palette
+                    RoundedRectangle(cornerRadius: appState.appTheme.usesWarmPaperStyle ? 14 : DS.Radius.sm, style: .continuous)
+                        .strokeBorder(
+                            editorFocused ? palette.accent : palette.hairline,
+                            lineWidth: editorFocused ? 1.2 : palette.cardBorderWidth
+                        )
                         .allowsHitTesting(false)
                 }
             }
@@ -226,7 +238,19 @@ struct SynthesizeView: View {
                     VoicePreviewButton(voice: viewModel.selectedVoice, showsTitle: !typeSize.isAccessibilitySize)
                 }
                 .padding(DS.Space.sm)
-                .background(DS.ColorToken.accentSurface, in: RoundedRectangle(cornerRadius: DS.Radius.md))
+                .background(
+                    appState.appTheme.usesWarmPaperStyle
+                        ? appState.appTheme.palette.surfaceSecondary
+                        : appState.appTheme.palette.accentSurface,
+                    in: RoundedRectangle(cornerRadius: DS.Radius.md, style: .continuous)
+                )
+                .overlay {
+                    if appState.appTheme.usesWarmPaperStyle {
+                        RoundedRectangle(cornerRadius: DS.Radius.md, style: .continuous)
+                            .strokeBorder(appState.appTheme.palette.hairline, lineWidth: 1)
+                            .allowsHitTesting(false)
+                    }
+                }
                 let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout()) : AnyLayout(HStackLayout(spacing: DS.Space.sm))
                 layout {
                     optionTile("语音模型", value: viewModel.selectedModel.shortName, option: .model)
@@ -250,7 +274,14 @@ struct SynthesizeView: View {
             }
             .padding(DS.Space.md)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(DS.ColorToken.surfaceSecondary, in: RoundedRectangle(cornerRadius: DS.Radius.md))
+            .background(appState.appTheme.palette.surfaceSecondary, in: RoundedRectangle(cornerRadius: DS.Radius.md, style: .continuous))
+            .overlay {
+                if appState.appTheme.usesWarmPaperStyle {
+                    RoundedRectangle(cornerRadius: DS.Radius.md, style: .continuous)
+                        .strokeBorder(appState.appTheme.palette.hairline, lineWidth: 1)
+                        .allowsHitTesting(false)
+                }
+            }
         }
         .buttonStyle(.plain)
     }
@@ -265,16 +296,37 @@ struct SynthesizeView: View {
                     .accessibilityLabel("语气描述")
                     .id("style")
                 ScrollView(.horizontal, showsIndicators: false) {
+                    let palette = appState.appTheme.palette
+                    let warm = appState.appTheme.usesWarmPaperStyle
                     HStack {
                         ForEach(stylePresetStore.presets) { preset in
                             let active = viewModel.isStylePresetActive(preset)
                             Button { viewModel.toggleStylePreset(preset) } label: {
-                                Text(preset.name).padding(.horizontal, DS.Space.md)
+                                Text(preset.name)
+                                    .fontWeight(active && warm ? .semibold : .regular)
+                                    .padding(.horizontal, DS.Space.md)
                                     .frame(minHeight: DS.Touch.minTarget)
-                                    .background(active ? DS.ColorToken.accentSurface : DS.ColorToken.surfaceSecondary, in: Capsule())
+                                    .background(
+                                        active
+                                            ? (warm ? palette.brandPrimary.opacity(0.09) : palette.accentSurface)
+                                            : (warm ? Color.clear : palette.surfaceSecondary),
+                                        in: Capsule()
+                                    )
+                                    .overlay {
+                                        if warm {
+                                            Capsule().strokeBorder(
+                                                active ? palette.brandPrimary : palette.hairline,
+                                                lineWidth: 1
+                                            )
+                                        }
+                                    }
                             }
                             .buttonStyle(.plain)
-                            .foregroundStyle(active ? DS.ColorToken.accent : DS.ColorToken.textSecondary)
+                            .foregroundStyle(
+                                active
+                                    ? (warm ? palette.brandPrimary : palette.accent)
+                                    : palette.textSecondary
+                            )
                             .accessibilityAddTraits(active ? .isSelected : [])
                         }
                     }
@@ -351,7 +403,7 @@ struct SynthesizeView: View {
         .padding(.vertical, DS.Space.sm)
         .frame(maxWidth: 720)
         .frame(maxWidth: .infinity)
-        .background(DS.ColorToken.background)
+        .background(appState.appTheme.palette.background)
         .overlay(alignment: .top) { DSHairlineDivider() }
     }
 }
@@ -366,6 +418,8 @@ private struct DraftResultCard: View {
     @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
+        let palette = appState.appTheme.palette
+        let warm = appState.appTheme.usesWarmPaperStyle
         let saved = library.items.first { $0.id == draft.id }
         let current = player.isCurrentSpeechItem(draft.id)
         let position = current ? player.currentTime : 0
@@ -376,14 +430,34 @@ private struct DraftResultCard: View {
                     VoiceArtwork(voiceName: draft.voice.name).frame(width: 36, height: 36)
                     Text("生成结果").font(.headline)
                     Spacer()
-                    DSBadge(text: saved == nil ? "未保存" : "已存语音库")
+                    DSBadge(
+                        text: saved == nil ? "未保存" : "已存语音库",
+                        tint: saved != nil && warm ? palette.success : nil,
+                        background: saved != nil && warm ? palette.success.opacity(0.14) : nil
+                    )
                 }
                 Text("\(draft.voice.name) · \(draft.model.shortName) · \(GeneratedSpeechItem.formatTime(draft.durationSeconds))")
-                    .font(.caption).foregroundStyle(.secondary)
+                    .font(.caption).foregroundStyle(palette.textSecondary)
                 HStack {
-                    DSIconButton(systemImage: playing ? "pause.fill" : "play.fill", accessibilityLabel: playing ? "暂停" : "播放", tint: .white, background: DS.ColorToken.accentFill) {
+                    Button {
+                        UIImpactFeedbackGenerator(style: .light).impactOccurred()
                         viewModel.togglePlayLatestDraft(using: appState)
+                    } label: {
+                        Image(systemName: playing ? "pause.fill" : "play.fill")
+                            .font(.system(size: 16, weight: .semibold))
+                            .foregroundStyle(palette.brandForeground)
+                            .frame(width: DS.Touch.minTarget, height: DS.Touch.minTarget)
+                            .background {
+                                if warm {
+                                    Circle().fill(palette.brandFill)
+                                } else {
+                                    RoundedRectangle(cornerRadius: DS.Radius.md, style: .continuous).fill(palette.accentFill)
+                                }
+                            }
                     }
+                    .buttonStyle(DSButtonStyle())
+                    .accessibilityLabel(playing ? "暂停" : "播放")
+
                     Slider(value: Binding(
                         get: { position },
                         set: { time in
@@ -391,6 +465,7 @@ private struct DraftResultCard: View {
                             if player.isCurrentSpeechItem(draft.id) { player.seek(to: time) }
                         }
                     ), in: 0...max(0.1, draft.durationSeconds))
+                    .tint(palette.accent)
                     .accessibilityLabel("播放进度")
                     .environment(\.layoutDirection, .leftToRight)
                 }

@@ -851,8 +851,9 @@ final class SonoraTests: XCTestCase {
             try? fm.removeItem(at: workDir)
         }
 
-        // 配置源数据：设置、语气样板、最近音色、API 密钥（默认不导出）、2 条语音
+        // 配置源数据：设置、主题、语气样板、最近音色、API 密钥（默认不导出）、2 条语音
         srcState.appearanceMode = .dark
+        srcState.appTheme = .forestPaper
         srcState.customBaseURL = "https://proxy.example.org/gemini"
         srcState.exportFormat = .m4a
         srcState.autoSaveToLibrary = false
@@ -902,8 +903,9 @@ final class SonoraTests: XCTestCase {
         )
         XCTAssertEqual(restoreResult.results.count, 2)
 
-        // 验证设置与语气样板恢复
+        // 验证设置、主题与语气样板恢复
         XCTAssertEqual(dstState.appearanceMode, .dark)
+        XCTAssertEqual(dstState.appTheme, .forestPaper)
         XCTAssertEqual(dstState.customBaseURL, "https://proxy.example.org/gemini")
         XCTAssertEqual(dstState.exportFormat, .m4a)
         XCTAssertFalse(dstState.autoSaveToLibrary)
@@ -1105,6 +1107,36 @@ final class SonoraTests: XCTestCase {
         appState.appearanceMode = .light
         SonoraDefaultsMigration.migrateIfNeeded(defaults: defaults)
         XCTAssertEqual(defaults.string(forKey: SonoraDefaultsKey.appearanceMode), AppAppearanceMode.light.rawValue)
+    }
+
+    @MainActor
+    func testAppThemePersistenceAndPaletteSwitching() throws {
+        let suite = "theme_test_\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        let libDir = FileManager.default.temporaryDirectory.appendingPathComponent(suite, isDirectory: true)
+        let originalTheme = AppTheme.current
+        defer {
+            AppTheme.current = originalTheme
+            defaults.removePersistentDomain(forName: suite)
+            try? FileManager.default.removeItem(at: libDir)
+        }
+
+        XCTAssertEqual(AppTheme.tech.displayName, "科技")
+        XCTAssertEqual(AppTheme.forestPaper.displayName, "森纸")
+        XCTAssertFalse(AppTheme.tech.usesWarmPaperStyle)
+        XCTAssertTrue(AppTheme.forestPaper.usesWarmPaperStyle)
+        XCTAssertGreaterThan(AppTheme.forestPaper.palette.cardBorderWidth, AppTheme.tech.palette.cardBorderWidth)
+
+        let state1 = AppState(defaults: defaults, libraryStore: SpeechLibraryStore(baseDirectory: libDir))
+        XCTAssertEqual(state1.appTheme, .tech)
+        XCTAssertEqual(AppTheme.current, .tech)
+
+        state1.appTheme = .forestPaper
+        XCTAssertEqual(AppTheme.current, .forestPaper)
+        XCTAssertEqual(defaults.string(forKey: SonoraDefaultsKey.appTheme), AppTheme.forestPaper.rawValue)
+
+        let state2 = AppState(defaults: defaults, libraryStore: SpeechLibraryStore(baseDirectory: libDir))
+        XCTAssertEqual(state2.appTheme, .forestPaper)
     }
 
     private static func makeSingleEntryStoreZIP(entryName: String, content: Data) -> Data {

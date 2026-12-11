@@ -124,6 +124,7 @@ struct LongTextEditor: UIViewRepresentable {
     let showInlineTags: Bool
     let inlineTags: [InlineSpeechTag]
     let appearanceMode: AppAppearanceMode
+    let appTheme: AppTheme
     let controller: LongTextEditorController
 
     private var uiInterfaceStyle: UIUserInterfaceStyle {
@@ -153,16 +154,18 @@ struct LongTextEditor: UIViewRepresentable {
         // 禁用非连续布局，彻底消除长文本中间编辑/中文输入时光标与内容跳到底部并出现空白的 UIKit 经典问题
         textView.layoutManager.allowsNonContiguousLayout = false
 
+        let palette = appTheme.palette
         let paragraphStyle = NSMutableParagraphStyle()
         paragraphStyle.lineSpacing = 6
         let typingAttrs: [NSAttributedString.Key: Any] = [
             .font: UIFont.preferredFont(forTextStyle: .body),
-            .foregroundColor: UIColor(DS.ColorToken.textPrimary),
+            .foregroundColor: UIColor(palette.textPrimary),
             .paragraphStyle: paragraphStyle,
         ]
         textView.typingAttributes = typingAttrs
         textView.font = UIFont.preferredFont(forTextStyle: .body)
-        textView.textColor = UIColor(DS.ColorToken.textPrimary)
+        textView.textColor = UIColor(palette.textPrimary)
+        textView.tintColor = UIColor(palette.accent)
 
         // 占位提示 Label
         let placeholderLabel = UILabel()
@@ -170,7 +173,7 @@ struct LongTextEditor: UIViewRepresentable {
         placeholderLabel.font = UIFont.preferredFont(forTextStyle: .body)
         placeholderLabel.adjustsFontForContentSizeCategory = true
         placeholderLabel.isAccessibilityElement = false
-        placeholderLabel.textColor = UIColor(DS.ColorToken.textTertiary)
+        placeholderLabel.textColor = UIColor(palette.textTertiary)
         placeholderLabel.numberOfLines = 0
         placeholderLabel.translatesAutoresizingMaskIntoConstraints = false
         textView.addSubview(placeholderLabel)
@@ -192,6 +195,7 @@ struct LongTextEditor: UIViewRepresentable {
             }
         )
         accessory.setTagsVisible(showInlineTags)
+        accessory.applyTheme(appTheme)
         accessory.updateCharCount(text.trimmingCharacters(in: .whitespacesAndNewlines).count)
         accessory.overrideUserInterfaceStyle = uiInterfaceStyle
         textView.overrideUserInterfaceStyle = uiInterfaceStyle
@@ -209,14 +213,17 @@ struct LongTextEditor: UIViewRepresentable {
         context.coordinator.parent = self
         controller.textView = textView
 
-        // 颜色与外观模式适配（切换明亮/暗色模式时同步正文和键盘工具栏）
+        // 颜色与外观模式适配（切换明亮/暗色模式或视觉主题时同步正文和键盘工具栏）
+        let palette = appTheme.palette
         textView.overrideUserInterfaceStyle = uiInterfaceStyle
+        textView.tintColor = UIColor(palette.accent)
         context.coordinator.accessoryView?.overrideUserInterfaceStyle = uiInterfaceStyle
-        textView.textColor = UIColor(DS.ColorToken.textPrimary)
+        context.coordinator.accessoryView?.applyTheme(appTheme)
+        textView.textColor = UIColor(palette.textPrimary)
         var attrs = textView.typingAttributes
-        attrs[.foregroundColor] = UIColor(DS.ColorToken.textPrimary)
+        attrs[.foregroundColor] = UIColor(palette.textPrimary)
         textView.typingAttributes = attrs
-        context.coordinator.placeholderLabel?.textColor = UIColor(DS.ColorToken.textTertiary)
+        context.coordinator.placeholderLabel?.textColor = UIColor(palette.textTertiary)
 
         // 工具栏状态更新（模型切换时显隐标记胶囊）
         context.coordinator.accessoryView?.setTagsVisible(showInlineTags)
@@ -229,7 +236,7 @@ struct LongTextEditor: UIViewRepresentable {
                 paragraphStyle.lineSpacing = 6
                 let attrs: [NSAttributedString.Key: Any] = [
                     .font: UIFont.preferredFont(forTextStyle: .body),
-                    .foregroundColor: UIColor(DS.ColorToken.textPrimary),
+                    .foregroundColor: UIColor(palette.textPrimary),
                     .paragraphStyle: paragraphStyle,
                 ]
                 textView.attributedText = NSAttributedString(string: text, attributes: attrs)
@@ -527,5 +534,36 @@ final class KeyboardTagAccessoryView: UIInputView {
 
     func setTagsVisible(_ visible: Bool) {
         tagsContainer.isHidden = !visible
+    }
+
+    func applyTheme(_ theme: AppTheme) {
+        let palette = theme.palette
+        let surfaceColor = UIColor(palette.surface)
+        let secondaryColor = UIColor(palette.surfaceSecondary)
+        let hairlineColor = UIColor(palette.hairline)
+        let primaryText = UIColor(palette.textPrimary)
+        let secondaryText = UIColor(palette.textSecondary)
+        let doneFill = UIColor(theme.usesWarmPaperStyle ? palette.brandFill : palette.accentFill)
+
+        backgroundColor = surfaceColor
+        solidBackgroundView.backgroundColor = surfaceColor
+        topDivider.backgroundColor = hairlineColor
+        bottomDivider.backgroundColor = hairlineColor
+        countLabel.textColor = secondaryText
+
+        if var doneConfig = doneButton.configuration {
+            doneConfig.baseBackgroundColor = doneFill
+            doneConfig.baseForegroundColor = UIColor(theme.usesWarmPaperStyle ? palette.brandForeground : .white)
+            doneButton.configuration = doneConfig
+        }
+
+        for button in tagButtons {
+            if var config = button.configuration {
+                config.baseBackgroundColor = secondaryColor
+                config.baseForegroundColor = primaryText
+                config.background.strokeColor = hairlineColor
+                button.configuration = config
+            }
+        }
     }
 }

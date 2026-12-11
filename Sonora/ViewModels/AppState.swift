@@ -45,6 +45,13 @@ final class AppState: ObservableObject {
         didSet { defaults.set(appearanceMode.rawValue, forKey: Keys.appearanceMode) }
     }
 
+    @Published var appTheme: AppTheme {
+        didSet {
+            AppTheme.current = appTheme
+            defaults.set(appTheme.rawValue, forKey: Keys.appTheme)
+        }
+    }
+
     @Published var customBaseURL: String {
         didSet { defaults.set(customBaseURL, forKey: Keys.baseURL) }
     }
@@ -71,6 +78,7 @@ final class AppState: ObservableObject {
 
     private enum Keys {
         static let appearanceMode = SonoraDefaultsKey.appearanceMode
+        static let appTheme = SonoraDefaultsKey.appTheme
         static let baseURL = SonoraDefaultsKey.customBaseURL
         static let exportFormat = SonoraDefaultsKey.exportFormat
         static let autoSave = SonoraDefaultsKey.autoSaveToLibrary
@@ -86,6 +94,11 @@ final class AppState: ObservableObject {
         self.audioPlayer = AudioPlayerManager(defaults: defaults)
         let rawAppearance = defaults.string(forKey: Keys.appearanceMode) ?? AppAppearanceMode.system.rawValue
         self.appearanceMode = AppAppearanceMode(rawValue: rawAppearance) ?? .system
+
+        let rawTheme = defaults.string(forKey: Keys.appTheme) ?? AppTheme.tech.rawValue
+        let resolvedTheme = AppTheme(rawValue: rawTheme) ?? .tech
+        self.appTheme = resolvedTheme
+        AppTheme.current = resolvedTheme
 
         self.customBaseURL = defaults.string(forKey: Keys.baseURL) ?? GeminiTTSClient.defaultBaseURL
         let rawFmt = defaults.string(forKey: Keys.exportFormat) ?? ExportAudioFormat.wav.rawValue

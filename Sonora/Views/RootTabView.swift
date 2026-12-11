@@ -4,6 +4,7 @@ struct RootTabView: View {
     @EnvironmentObject private var appState: AppState
 
     var body: some View {
+        let palette = appState.appTheme.palette
         TabView(selection: $appState.selectedTab) {
             SynthesizeView()
                 .tabItem { Label("工作台", systemImage: "waveform") }
@@ -15,11 +16,13 @@ struct RootTabView: View {
                 .tabItem { Label("设置", systemImage: "slider.horizontal.3") }
                 .tag(AppTab.settings)
         }
-        .tint(DS.ColorToken.accent)
+        .tint(palette.accent)
+        .environment(\.appTheme, appState.appTheme)
         .preferredColorScheme(appState.appearanceMode.colorScheme)
         .overlay(alignment: .top) {
             if let toast = appState.toast {
                 DSToastBanner(toast: toast)
+                    .environment(\.appTheme, appState.appTheme)
                     .padding(.top, DS.Space.sm)
                     .padding(.horizontal, DS.Space.lg)
                     .transition(.move(edge: .top).combined(with: .opacity))
@@ -42,6 +45,8 @@ struct RootTabView: View {
                         }
                     }
             }
+            .tint(palette.accent)
+            .environment(\.appTheme, appState.appTheme)
             .sheet(item: $appState.activeExportPayload) { payload in
                 ShareSheet(payload: payload)
             }

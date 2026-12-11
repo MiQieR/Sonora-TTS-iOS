@@ -8,6 +8,7 @@
 
 /* Begin PBXBuildFile section */
 		17E9B39959640BD2AC1D8C7D /* SonoraApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F9B1A054735622BC7B302BD /* SonoraApp.swift */; };
+		DBF0B4B0C17D72B4E0CB2052 /* AppTheme.swift in Sources */ = {isa = PBXBuildFile; fileRef = DE6A15EAD8E4DED9AAC99960 /* AppTheme.swift */; };
 		B2B686B25BB58E4FCCCED514 /* Components.swift in Sources */ = {isa = PBXBuildFile; fileRef = DF55188F11F5F00F36A6871C /* Components.swift */; };
 		CB7914C80F6960672505C29A /* DesignTokens.swift in Sources */ = {isa = PBXBuildFile; fileRef = 55B9B1C16961B2853E9BB541 /* DesignTokens.swift */; };
 		32D42C96EC75C6BD0E2A9742 /* StudioArtwork.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4D808B80093EB13DB32C10A6 /* StudioArtwork.swift */; };
@@ -62,6 +63,7 @@
 		8BCD5BC4CDFDF0918087C782 /* Sonora.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Sonora.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		F219C0274590DA45E4BEF1EA /* SonoraTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = SonoraTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		1F9B1A054735622BC7B302BD /* SonoraApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "SonoraApp.swift"; path = "Sonora/App/SonoraApp.swift"; sourceTree = SOURCE_ROOT; };
+		DE6A15EAD8E4DED9AAC99960 /* AppTheme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "AppTheme.swift"; path = "Sonora/DesignSystem/AppTheme.swift"; sourceTree = SOURCE_ROOT; };
 		DF55188F11F5F00F36A6871C /* Components.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "Components.swift"; path = "Sonora/DesignSystem/Components.swift"; sourceTree = SOURCE_ROOT; };
 		55B9B1C16961B2853E9BB541 /* DesignTokens.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "DesignTokens.swift"; path = "Sonora/DesignSystem/DesignTokens.swift"; sourceTree = SOURCE_ROOT; };
 		4D808B80093EB13DB32C10A6 /* StudioArtwork.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "StudioArtwork.swift"; path = "Sonora/DesignSystem/StudioArtwork.swift"; sourceTree = SOURCE_ROOT; };
@@ -152,6 +154,7 @@
 		92A50106D11F8F79EDD591B3 /* DesignSystem */ = {
 			isa = PBXGroup;
 			children = (
+				DE6A15EAD8E4DED9AAC99960 /* AppTheme.swift */,
 				DF55188F11F5F00F36A6871C /* Components.swift */,
 				55B9B1C16961B2853E9BB541 /* DesignTokens.swift */,
 				4D808B80093EB13DB32C10A6 /* StudioArtwork.swift */,
@@ -353,6 +356,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				17E9B39959640BD2AC1D8C7D /* SonoraApp.swift in Sources */,
+				DBF0B4B0C17D72B4E0CB2052 /* AppTheme.swift in Sources */,
 				B2B686B25BB58E4FCCCED514 /* Components.swift in Sources */,
 				CB7914C80F6960672505C29A /* DesignTokens.swift in Sources */,
 				32D42C96EC75C6BD0E2A9742 /* StudioArtwork.swift in Sources */,
