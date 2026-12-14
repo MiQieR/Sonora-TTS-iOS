@@ -220,14 +220,14 @@ final class SonoraTests: XCTestCase {
         store.resetToDefaults()
     }
 
-    func testAppearanceModeMappingAndVersion110RC2() {
+    func testAppearanceModeMappingAndVersion110() {
         XCTAssertNil(AppAppearanceMode.system.colorScheme)
         XCTAssertEqual(AppAppearanceMode.light.colorScheme, .light)
         XCTAssertEqual(AppAppearanceMode.dark.colorScheme, .dark)
 
         let hostBundle = Bundle(for: AudioPlayerManager.self)
-        XCTAssertEqual(hostBundle.infoDictionary?["CFBundleShortVersionString"] as? String, "1.1.0-rc2")
-        XCTAssertEqual(hostBundle.infoDictionary?["CFBundleVersion"] as? String, "11")
+        XCTAssertEqual(hostBundle.infoDictionary?["CFBundleShortVersionString"] as? String, "1.1.0")
+        XCTAssertEqual(hostBundle.infoDictionary?["CFBundleVersion"] as? String, "12")
         XCTAssertEqual(hostBundle.infoDictionary?["CFBundleDisplayName"] as? String, "Sonora")
         XCTAssertEqual(hostBundle.bundleIdentifier, "com.sonora.tts")
     }
