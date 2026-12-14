@@ -299,10 +299,37 @@ final class SonoraTests: XCTestCase {
 
     @MainActor
     func testKeyboardTagAccessoryViewLayoutAndDismissControl() {
+        let categories = InlineSpeechTagCategory.gemini38Categories
+        let allTags = InlineSpeechTag.gemini38Tags
+
+        // 校验分类与全量标记完整性、唯一性、尖括号格式，且一级分类名与二级标记名零重名
+        XCTAssertEqual(categories.count, 6)
+        XCTAssertEqual(allTags.count, 37)
+        XCTAssertEqual(Set(allTags.map(\.tag)).count, allTags.count)
+        XCTAssertEqual(Set(allTags.map(\.label)).count, allTags.count)
+        let categoryTitles = Set(categories.map(\.title))
+        let tagLabels = Set(allTags.map(\.label))
+        XCTAssertTrue(categoryTitles.isDisjoint(with: tagLabels), "一级分类名与二级标记名不应重复: \(categoryTitles.intersection(tagLabels))")
+        for item in allTags {
+            XCTAssertFalse(item.label.isEmpty)
+            XCTAssertFalse(item.label.contains("<") || item.label.contains(">"))
+            XCTAssertTrue(item.tag.hasPrefix("<") && item.tag.hasSuffix(">"), "Invalid tag format: \(item.tag)")
+        }
+        let expectedCoreTags = [
+            "<short pause>", "<long pause>", "<breath>", "<heavy breath>", "<exhales>", "<pant>", "<sigh>",
+            "<phew>", "<whispers>", "<laugh>", "<chuckle>", "<giggle>", "<snicker>", "<hehe>", "<cackle>",
+            "<gasp>", "<cough>", "<sneeze>", "<throat-clearing>", "<snort>", "<pff>", "<tsk>", "<yawn>",
+            "<sob>", "<cry>", "<whimper>", "<groan>", "<moan>", "<grunt>",
+            "<cheer>", "<shout>", "<scream>", "<shriek>", "<argh>", "<growl>", "<grr>", "<hiss>",
+        ]
+        for expected in expectedCoreTags {
+            XCTAssertTrue(allTags.contains(where: { $0.tag == expected }), "Missing expected tag \(expected)")
+        }
+
         var insertedTags: [String] = []
         var dismissCount = 0
         let accessory = KeyboardTagAccessoryView(
-            tags: InlineSpeechTag.gemini38Tags,
+            categories: categories,
             onInsertTag: { insertedTags.append($0) },
             onDone: { dismissCount += 1 }
         )
@@ -322,18 +349,48 @@ final class SonoraTests: XCTestCase {
             return result
         }
 
-        let buttons = collectButtons(in: accessory)
-        let dismissButton = buttons.first { $0.accessibilityIdentifier == "keyboard.dismiss" }
+        // 一级态：显示 6 个分类名 + 收起键盘按钮，左侧返回按钮隐藏
+        let level1Buttons = collectButtons(in: accessory)
+        let dismissButton = level1Buttons.first { $0.accessibilityIdentifier == "keyboard.dismiss" }
+        let backButton = level1Buttons.first { $0.accessibilityIdentifier == "keyboard.back" }
         XCTAssertNotNil(dismissButton)
+        XCTAssertNotNil(backButton)
+        XCTAssertTrue(backButton?.isHidden == true)
         XCTAssertEqual(dismissButton?.accessibilityLabel, "收起键盘")
         XCTAssertNil(dismissButton?.configuration?.title)
         XCTAssertNotNil(dismissButton?.configuration?.image)
 
-        let tagButtons = buttons.filter { $0.accessibilityIdentifier != "keyboard.dismiss" }
-        XCTAssertEqual(tagButtons.count, InlineSpeechTag.gemini38Tags.count)
+        let categoryButtons = level1Buttons.filter { $0.accessibilityIdentifier?.hasPrefix("keyboard.category.") == true }
+        XCTAssertEqual(categoryButtons.count, categories.count)
+        XCTAssertEqual(categoryButtons.compactMap { $0.configuration?.title }, categories.map(\.title))
 
+        // 点击一级分类“笑声”，胶囊内原地切换为二级标记栏：最左出现返回键，最右收起键不变，中间仅显示纯中文标记名
+        let laughterBtn = categoryButtons.first { $0.accessibilityIdentifier == "keyboard.category.laughter" }
+        XCTAssertNotNil(laughterBtn)
+        laughterBtn?.sendActions(for: .touchUpInside)
+        accessory.layoutIfNeeded()
+
+        XCTAssertFalse(backButton?.isHidden ?? true)
+        XCTAssertFalse(dismissButton?.isHidden ?? true)
+        let level2Buttons = collectButtons(in: accessory)
+        let tagButtons = level2Buttons.filter { $0.accessibilityIdentifier?.hasPrefix("keyboard.tag.") == true }
+        let expectedLaughterLabels = ["大笑", "轻笑", "咯咯笑", "窃笑", "呵呵笑", "嘎嘎笑"]
+        XCTAssertEqual(tagButtons.compactMap { $0.configuration?.title }, expectedLaughterLabels)
+        for btn in tagButtons {
+            XCTAssertFalse(btn.configuration?.title?.contains("<") == true)
+        }
+
+        // 点击二级标记“大笑”与“呵呵笑”
         tagButtons.first?.sendActions(for: .touchUpInside)
-        XCTAssertEqual(insertedTags, ["<short pause>"])
+        tagButtons.first(where: { $0.accessibilityIdentifier == "keyboard.tag.<hehe>" })?.sendActions(for: .touchUpInside)
+        XCTAssertEqual(insertedTags, ["<laugh>", "<hehe>"])
+
+        // 点击最左侧返回键，返回一级分类栏
+        backButton?.sendActions(for: .touchUpInside)
+        accessory.layoutIfNeeded()
+        XCTAssertTrue(backButton?.isHidden == true)
+        let restoredCategories = collectButtons(in: accessory).filter { $0.accessibilityIdentifier?.hasPrefix("keyboard.category.") == true }
+        XCTAssertEqual(restoredCategories.count, categories.count)
 
         dismissButton?.sendActions(for: .touchUpInside)
         XCTAssertEqual(dismissCount, 1)

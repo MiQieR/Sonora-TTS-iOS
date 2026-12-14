@@ -1,16 +1,95 @@
 import SwiftUI
 import UIKit
 
-struct InlineSpeechTag: Equatable {
+struct InlineSpeechTag: Equatable, Hashable {
     let label: String
     let tag: String
 
-    static let gemini38Tags: [InlineSpeechTag] = [
-        InlineSpeechTag(label: "短停顿", tag: "<short pause>"),
-        InlineSpeechTag(label: "长停顿", tag: "<long pause>"),
-        InlineSpeechTag(label: "轻笑", tag: "<laugh>"),
-        InlineSpeechTag(label: "叹气", tag: "<sigh>"),
-        InlineSpeechTag(label: "换气", tag: "<breath>"),
+    static var gemini38Tags: [InlineSpeechTag] {
+        InlineSpeechTagCategory.gemini38Categories.flatMap(\.tags)
+    }
+}
+
+struct InlineSpeechTagCategory: Equatable, Identifiable {
+    let id: String
+    let title: String
+    let tags: [InlineSpeechTag]
+
+    /// 完整覆盖 Gemini 3.8 Flash TTS 官方文档（Vocal bursts & Pauses）与 AI Studio 开发者指南中的内联标记
+    static let gemini38Categories: [InlineSpeechTagCategory] = [
+        InlineSpeechTagCategory(
+            id: "pauses",
+            title: "停顿",
+            tags: [
+                InlineSpeechTag(label: "短停顿", tag: "<short pause>"),
+                InlineSpeechTag(label: "长停顿", tag: "<long pause>"),
+            ]
+        ),
+        InlineSpeechTagCategory(
+            id: "breathing",
+            title: "呼吸",
+            tags: [
+                InlineSpeechTag(label: "换气", tag: "<breath>"),
+                InlineSpeechTag(label: "深呼吸", tag: "<heavy breath>"),
+                InlineSpeechTag(label: "呼气", tag: "<exhales>"),
+                InlineSpeechTag(label: "喘息", tag: "<pant>"),
+                InlineSpeechTag(label: "叹气", tag: "<sigh>"),
+                InlineSpeechTag(label: "松口气", tag: "<phew>"),
+                InlineSpeechTag(label: "低语", tag: "<whispers>"),
+            ]
+        ),
+        InlineSpeechTagCategory(
+            id: "laughter",
+            title: "笑声",
+            tags: [
+                InlineSpeechTag(label: "大笑", tag: "<laugh>"),
+                InlineSpeechTag(label: "轻笑", tag: "<chuckle>"),
+                InlineSpeechTag(label: "咯咯笑", tag: "<giggle>"),
+                InlineSpeechTag(label: "窃笑", tag: "<snicker>"),
+                InlineSpeechTag(label: "呵呵笑", tag: "<hehe>"),
+                InlineSpeechTag(label: "嘎嘎笑", tag: "<cackle>"),
+            ]
+        ),
+        InlineSpeechTagCategory(
+            id: "reactions",
+            title: "反应",
+            tags: [
+                InlineSpeechTag(label: "倒吸气", tag: "<gasp>"),
+                InlineSpeechTag(label: "咳嗽", tag: "<cough>"),
+                InlineSpeechTag(label: "打喷嚏", tag: "<sneeze>"),
+                InlineSpeechTag(label: "清嗓子", tag: "<throat-clearing>"),
+                InlineSpeechTag(label: "嗤鼻", tag: "<snort>"),
+                InlineSpeechTag(label: "轻嗤", tag: "<pff>"),
+                InlineSpeechTag(label: "咂舌", tag: "<tsk>"),
+                InlineSpeechTag(label: "打哈欠", tag: "<yawn>"),
+            ]
+        ),
+        InlineSpeechTagCategory(
+            id: "crying",
+            title: "哭吟",
+            tags: [
+                InlineSpeechTag(label: "抽泣", tag: "<sob>"),
+                InlineSpeechTag(label: "哭泣", tag: "<cry>"),
+                InlineSpeechTag(label: "呜咽", tag: "<whimper>"),
+                InlineSpeechTag(label: "呻吟", tag: "<groan>"),
+                InlineSpeechTag(label: "哀吟", tag: "<moan>"),
+                InlineSpeechTag(label: "闷哼", tag: "<grunt>"),
+            ]
+        ),
+        InlineSpeechTagCategory(
+            id: "shouting",
+            title: "喊吼",
+            tags: [
+                InlineSpeechTag(label: "欢呼", tag: "<cheer>"),
+                InlineSpeechTag(label: "大喊", tag: "<shout>"),
+                InlineSpeechTag(label: "尖叫", tag: "<scream>"),
+                InlineSpeechTag(label: "尖啸", tag: "<shriek>"),
+                InlineSpeechTag(label: "抓狂", tag: "<argh>"),
+                InlineSpeechTag(label: "低吼", tag: "<growl>"),
+                InlineSpeechTag(label: "怒哼", tag: "<grr>"),
+                InlineSpeechTag(label: "嘶声", tag: "<hiss>"),
+            ]
+        ),
     ]
 }
 
@@ -122,7 +201,7 @@ struct LongTextEditor: UIViewRepresentable {
     @Binding var isFocused: Bool
     let placeholder: String
     let showInlineTags: Bool
-    let inlineTags: [InlineSpeechTag]
+    let tagCategories: [InlineSpeechTagCategory]
     let appearanceMode: AppAppearanceMode
     let appTheme: AppTheme
     let controller: LongTextEditorController
@@ -184,9 +263,9 @@ struct LongTextEditor: UIViewRepresentable {
         ])
         context.coordinator.placeholderLabel = placeholderLabel
 
-        // 键盘上方 iOS 原生悬浮胶囊工具栏（朗读标记 + 竖向分割线 + 收起键盘图标）
+        // 键盘上方 iOS 原生悬浮胶囊工具栏（一级分类名 + 二级菜单插入标记 + 竖向分割线 + 收起键盘图标）
         let accessory = KeyboardTagAccessoryView(
-            tags: inlineTags,
+            categories: tagCategories,
             onInsertTag: { [weak coordinator = context.coordinator] tag in
                 coordinator?.handleInsertTag(tag)
             },
@@ -282,6 +361,7 @@ struct LongTextEditor: UIViewRepresentable {
 
         func textViewDidEndEditing(_ textView: UITextView) {
             parent.controller.lastSelectedRange = textView.selectedRange
+            accessoryView?.resetToCategories(animated: false)
             // 结束编辑时确保未提交文本也同步到绑定
             let latest = textView.text ?? ""
             if parent.text != latest {
@@ -329,18 +409,20 @@ struct LongTextEditor: UIViewRepresentable {
     }
 }
 
-/// iOS 原生悬浮毛玻璃胶囊键盘工具栏（总高 58pt，内置 44pt 悬浮胶囊）：
+/// iOS 原生悬浮毛玻璃胶囊键盘工具栏（总高 56pt，内置 46pt 悬浮胶囊）：
 /// - iOS 26+ 使用原生 Liquid Glass (`UIGlassEffect`) 与胶囊圆角配置
 /// - iOS 17–18 自动回退至系统毛玻璃材质 + 高光描边 + 轻柔投影，保持一致的悬浮质感
-/// - 支持内联标记模型时：居中悬浮胶囊展示 `[ 朗读标记组 | 收起键盘图标 ]`
+/// - 一级态：居中悬浮胶囊展示 `[ 停顿  呼吸  笑声  反应  哭吟  喊吼 | 收起键盘图标 ]`
+/// - 二级态：点击任意分类后原地切换为 `[ ‹ | 该分类具体标记（纯中文） | 收起键盘图标 ]`，右侧收起键保持不变
 /// - 不支持内联标记模型时：右侧紧凑悬浮胶囊仅展示 `[ 收起键盘图标 ]`
-final class KeyboardTagAccessoryView: UIInputView {
+final class KeyboardTagAccessoryView: UIInputView, UIScrollViewDelegate {
     private static let barHeight: CGFloat = 56
     private static let pillHeight: CGFloat = 46
     private static let pillHorizontalInset: CGFloat = 14
     private static let pillMaxWidth: CGFloat = 440
     private static let compactPillWidth: CGFloat = 56
     private static let dismissButtonWidth: CGFloat = 50
+    private static let backButtonWidth: CGFloat = 38
 
     private let pillShadowContainer = UIView()
     private let pillEffectView: UIVisualEffectView
@@ -348,6 +430,8 @@ final class KeyboardTagAccessoryView: UIInputView {
     private let fallbackRimMask = CAShapeLayer()
     private let usesNativeLiquidGlass: Bool
 
+    private let backButton = UIButton(type: .system)
+    private let backSeparatorView = UIView()
     private let tagsContainer = UIView()
     private let tagsScrollView = UIScrollView()
     private let tagsStackView = UIStackView()
@@ -355,22 +439,27 @@ final class KeyboardTagAccessoryView: UIInputView {
     private let separatorView = UIView()
     private let dismissButton = UIButton(type: .system)
 
+    private let categories: [InlineSpeechTagCategory]
     private let onInsertTag: (String) -> Void
     private let onDone: () -> Void
-    private var tagButtons: [UIButton] = []
+    private var activeCategory: InlineSpeechTagCategory?
     private var showsTags = true
 
     private var expandedPillConstraints: [NSLayoutConstraint] = []
     private var compactPillConstraints: [NSLayoutConstraint] = []
     private var expandedInnerConstraints: [NSLayoutConstraint] = []
     private var compactInnerConstraints: [NSLayoutConstraint] = []
+    private var level1LeadingConstraints: [NSLayoutConstraint] = []
+    private var level2LeadingConstraints: [NSLayoutConstraint] = []
+    private var stackMinWidthConstraint: NSLayoutConstraint?
     private var dismissTrailingConstraint: NSLayoutConstraint?
 
     init(
-        tags: [InlineSpeechTag],
+        categories: [InlineSpeechTagCategory],
         onInsertTag: @escaping (String) -> Void,
         onDone: @escaping () -> Void
     ) {
+        self.categories = categories
         self.onInsertTag = onInsertTag
         self.onDone = onDone
 
@@ -391,7 +480,7 @@ final class KeyboardTagAccessoryView: UIInputView {
         backgroundColor = .clear
         clipsToBounds = false
 
-        setupUI(tags: tags)
+        setupUI()
         updateSurfaceAppearance()
         registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (self: Self, _) in
             self.updateSurfaceAppearance()
@@ -413,7 +502,7 @@ final class KeyboardTagAccessoryView: UIInputView {
         return super.hitTest(point, with: event)
     }
 
-    private func setupUI(tags: [InlineSpeechTag]) {
+    private func setupUI() {
         pillShadowContainer.backgroundColor = .clear
         pillShadowContainer.accessibilityIdentifier = "keyboard.pill"
         pillShadowContainer.translatesAutoresizingMaskIntoConstraints = false
@@ -439,11 +528,47 @@ final class KeyboardTagAccessoryView: UIInputView {
 
         let contentView = pillEffectView.contentView
 
-        // 左侧朗读标记区（无嵌套外框，均匀排布；若超出宽度自动平滑横滑）
+        // 二级态最左侧返回一级分类按钮（默认隐藏，进入二级分类时显示）
+        var backConfig = UIButton.Configuration.plain()
+        backConfig.buttonSize = .mini
+        let backSymbol = UIImage.SymbolConfiguration(pointSize: 14, weight: .semibold, scale: .medium)
+        backConfig.image = UIImage(systemName: "chevron.left")
+        backConfig.preferredSymbolConfigurationForImage = backSymbol
+        backConfig.baseForegroundColor = .label
+        backConfig.contentInsets = .zero
+        backConfig.background.backgroundColor = .clear
+        backConfig.background.cornerRadius = (Self.pillHeight - 8) / 2
+        backButton.configuration = backConfig
+        backButton.configurationUpdateHandler = { button in
+            guard var config = button.configuration else { return }
+            config.baseForegroundColor = button.isHighlighted
+                ? UIColor.label.withAlphaComponent(0.60)
+                : UIColor.label
+            config.background.backgroundColor = button.isHighlighted
+                ? UIColor.label.withAlphaComponent(0.10)
+                : .clear
+            button.configuration = config
+        }
+        backButton.accessibilityLabel = "返回分类"
+        backButton.accessibilityIdentifier = "keyboard.back"
+        backButton.addAction(UIAction { [weak self] _ in
+            UISelectionFeedbackGenerator().selectionChanged()
+            self?.resetToCategories(animated: true)
+        }, for: .touchUpInside)
+        backButton.setContentHuggingPriority(.required, for: .horizontal)
+        backButton.setContentCompressionResistancePriority(.required, for: .horizontal)
+        backButton.translatesAutoresizingMaskIntoConstraints = false
+        contentView.addSubview(backButton)
+
+        backSeparatorView.translatesAutoresizingMaskIntoConstraints = false
+        contentView.addSubview(backSeparatorView)
+
+        // 中部内容区（一级态均匀排布分类名；二级态平滑横滑展示该分类下的具体中文标记）
         tagsContainer.backgroundColor = .clear
         tagsContainer.translatesAutoresizingMaskIntoConstraints = false
         contentView.addSubview(tagsContainer)
 
+        tagsScrollView.delegate = self
         tagsScrollView.showsHorizontalScrollIndicator = false
         tagsScrollView.showsVerticalScrollIndicator = false
         tagsScrollView.alwaysBounceHorizontal = false
@@ -459,27 +584,14 @@ final class KeyboardTagAccessoryView: UIInputView {
         tagsStackView.translatesAutoresizingMaskIntoConstraints = false
         tagsScrollView.addSubview(tagsStackView)
 
-        for item in tags {
-            let btn = makeTagButton(item: item)
-            tagButtons.append(btn)
-            tagsStackView.addArrangedSubview(btn)
-        }
-
-        fadeMaskLayer.colors = [
-            UIColor.clear.cgColor,
-            UIColor.black.cgColor,
-            UIColor.black.cgColor,
-            UIColor.clear.cgColor,
-        ]
-        fadeMaskLayer.locations = [0.0, 0.04, 0.94, 1.0]
         fadeMaskLayer.startPoint = CGPoint(x: 0, y: 0.5)
         fadeMaskLayer.endPoint = CGPoint(x: 1, y: 0.5)
 
-        // 竖向精致分割线（对齐 iOS 原生输入工具栏风格）
+        // 右侧竖向精致分割线（对齐 iOS 原生输入工具栏风格）
         separatorView.translatesAutoresizingMaskIntoConstraints = false
         contentView.addSubview(separatorView)
 
-        // 右侧收起键盘图标按钮（使用系统标准 keyboard.chevron.compact.down，光学居中微调）
+        // 右侧收起键盘图标按钮（使用系统标准 keyboard.chevron.compact.down，光学居中微调，一级/二级态均保持不变）
         var dismissConfig = UIButton.Configuration.plain()
         dismissConfig.buttonSize = .mini
         let symbolConfig = UIImage.SymbolConfiguration(pointSize: 15, weight: .medium, scale: .medium)
@@ -544,7 +656,6 @@ final class KeyboardTagAccessoryView: UIInputView {
         dismissTrailingConstraint = dismissTrailing
 
         expandedInnerConstraints = [
-            tagsContainer.leadingAnchor.constraint(equalTo: contentView.leadingAnchor, constant: 12),
             tagsContainer.trailingAnchor.constraint(equalTo: separatorView.leadingAnchor, constant: -8),
             tagsContainer.topAnchor.constraint(equalTo: contentView.topAnchor),
             tagsContainer.bottomAnchor.constraint(equalTo: contentView.bottomAnchor),
@@ -552,6 +663,22 @@ final class KeyboardTagAccessoryView: UIInputView {
             separatorView.heightAnchor.constraint(equalToConstant: 22),
             separatorView.centerYAnchor.constraint(equalTo: contentView.centerYAnchor),
             dismissButton.leadingAnchor.constraint(equalTo: separatorView.trailingAnchor, constant: 4),
+        ]
+
+        level1LeadingConstraints = [
+            tagsContainer.leadingAnchor.constraint(equalTo: contentView.leadingAnchor, constant: 12),
+        ]
+
+        level2LeadingConstraints = [
+            backButton.leadingAnchor.constraint(equalTo: contentView.leadingAnchor, constant: 4),
+            backButton.topAnchor.constraint(equalTo: contentView.topAnchor, constant: 4),
+            backButton.bottomAnchor.constraint(equalTo: contentView.bottomAnchor, constant: -4),
+            backButton.widthAnchor.constraint(equalToConstant: Self.backButtonWidth),
+            backSeparatorView.leadingAnchor.constraint(equalTo: backButton.trailingAnchor, constant: 2),
+            backSeparatorView.widthAnchor.constraint(equalToConstant: 1),
+            backSeparatorView.heightAnchor.constraint(equalToConstant: 20),
+            backSeparatorView.centerYAnchor.constraint(equalTo: contentView.centerYAnchor),
+            tagsContainer.leadingAnchor.constraint(equalTo: backSeparatorView.trailingAnchor, constant: 6),
         ]
 
         compactInnerConstraints = [
@@ -562,6 +689,7 @@ final class KeyboardTagAccessoryView: UIInputView {
             greaterThanOrEqualTo: tagsScrollView.frameLayoutGuide.widthAnchor
         )
         stackMinWidth.priority = .defaultHigh
+        stackMinWidthConstraint = stackMinWidth
 
         NSLayoutConstraint.activate([
             heightAnchor.constraint(equalToConstant: Self.barHeight),
@@ -584,7 +712,6 @@ final class KeyboardTagAccessoryView: UIInputView {
             tagsStackView.leadingAnchor.constraint(equalTo: tagsScrollView.contentLayoutGuide.leadingAnchor),
             tagsStackView.trailingAnchor.constraint(equalTo: tagsScrollView.contentLayoutGuide.trailingAnchor),
             tagsStackView.heightAnchor.constraint(equalTo: tagsScrollView.frameLayoutGuide.heightAnchor),
-            stackMinWidth,
 
             dismissButton.topAnchor.constraint(equalTo: contentView.topAnchor, constant: 4),
             dismissButton.bottomAnchor.constraint(equalTo: contentView.bottomAnchor, constant: -4),
@@ -592,15 +719,22 @@ final class KeyboardTagAccessoryView: UIInputView {
             dismissTrailing,
         ])
 
+        rebuildToolbarItems()
         applyLayoutForTagsVisibility()
     }
 
-    private func makeTagButton(item: InlineSpeechTag) -> UIButton {
+    private func makePillTextButton(
+        title: String,
+        horizontalInset: CGFloat,
+        accessibilityIdentifier: String,
+        accessibilityLabel: String,
+        action: @escaping () -> Void
+    ) -> UIButton {
         var config = UIButton.Configuration.plain()
         config.buttonSize = .mini
-        config.title = item.label
+        config.title = title
         config.baseForegroundColor = .label
-        config.contentInsets = NSDirectionalEdgeInsets(top: 6, leading: 6, bottom: 6, trailing: 6)
+        config.contentInsets = NSDirectionalEdgeInsets(top: 6, leading: horizontalInset, bottom: 6, trailing: horizontalInset)
         config.background.backgroundColor = .clear
         config.background.cornerRadius = (Self.pillHeight - 10) / 2
         config.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { incoming in
@@ -620,15 +754,115 @@ final class KeyboardTagAccessoryView: UIInputView {
                 : .clear
             btn.configuration = current
         }
-        button.accessibilityLabel = "插入\(item.label)"
-        button.accessibilityHint = "在光标位置插入 \(item.tag)"
-        button.addAction(UIAction { [weak self] _ in
-            self?.onInsertTag(item.tag)
-        }, for: .touchUpInside)
+        button.accessibilityIdentifier = accessibilityIdentifier
+        button.accessibilityLabel = accessibilityLabel
+        button.addAction(UIAction { _ in action() }, for: .touchUpInside)
         button.setContentHuggingPriority(.required, for: .horizontal)
         button.setContentCompressionResistancePriority(.required, for: .horizontal)
         button.heightAnchor.constraint(equalToConstant: Self.pillHeight - 8).isActive = true
         return button
+    }
+
+    private func selectCategory(_ category: InlineSpeechTagCategory, animated: Bool) {
+        activeCategory = category
+        transitionToolbarItems(animated: animated)
+    }
+
+    func resetToCategories(animated: Bool) {
+        guard activeCategory != nil else { return }
+        activeCategory = nil
+        transitionToolbarItems(animated: animated)
+    }
+
+    private func transitionToolbarItems(animated: Bool) {
+        let apply = {
+            self.rebuildToolbarItems()
+            self.applyLayoutForTagsVisibility()
+            self.layoutIfNeeded()
+        }
+        if animated {
+            UIView.transition(
+                with: pillEffectView.contentView,
+                duration: 0.16,
+                options: [.transitionCrossDissolve, .allowUserInteraction],
+                animations: apply
+            )
+        } else {
+            apply()
+        }
+    }
+
+    private func rebuildToolbarItems() {
+        for subview in tagsStackView.arrangedSubviews {
+            tagsStackView.removeArrangedSubview(subview)
+            subview.removeFromSuperview()
+        }
+        tagsScrollView.setContentOffset(.zero, animated: false)
+
+        if let category = activeCategory {
+            // 二级态：显示该分类下所有具体标记（仅中文名），超过宽度可平滑横滑
+            tagsStackView.distribution = .fill
+            tagsStackView.spacing = 4
+            stackMinWidthConstraint?.isActive = false
+            for item in category.tags {
+                let btn = makePillTextButton(
+                    title: item.label,
+                    horizontalInset: 6,
+                    accessibilityIdentifier: "keyboard.tag.\(item.tag)",
+                    accessibilityLabel: "插入\(item.label)"
+                ) { [weak self] in
+                    self?.onInsertTag(item.tag)
+                }
+                tagsStackView.addArrangedSubview(btn)
+            }
+        } else {
+            // 一级态：均匀排布全部分类名
+            tagsStackView.distribution = .equalSpacing
+            tagsStackView.spacing = 4
+            stackMinWidthConstraint?.isActive = true
+            for category in categories {
+                let btn = makePillTextButton(
+                    title: category.title,
+                    horizontalInset: 6,
+                    accessibilityIdentifier: "keyboard.category.\(category.id)",
+                    accessibilityLabel: "\(category.title)分类"
+                ) { [weak self] in
+                    UISelectionFeedbackGenerator().selectionChanged()
+                    self?.selectCategory(category, animated: true)
+                }
+                tagsStackView.addArrangedSubview(btn)
+            }
+        }
+    }
+
+    func scrollViewDidScroll(_ scrollView: UIScrollView) {
+        updateScrollFadeMask()
+    }
+
+    private func updateScrollFadeMask() {
+        let maxOffset = tagsScrollView.contentSize.width - tagsScrollView.bounds.width
+        let contentOverflows = maxOffset > 1
+        tagsScrollView.alwaysBounceHorizontal = contentOverflows
+        guard contentOverflows, tagsContainer.bounds.width > 0 else {
+            tagsContainer.layer.mask = nil
+            return
+        }
+
+        let offsetX = tagsScrollView.contentOffset.x
+        let fadeLeading = offsetX > 2
+        let fadeTrailing = offsetX < maxOffset - 2
+
+        fadeMaskLayer.frame = tagsContainer.bounds
+        fadeMaskLayer.colors = [
+            (fadeLeading ? UIColor.clear : UIColor.black).cgColor,
+            UIColor.black.cgColor,
+            UIColor.black.cgColor,
+            (fadeTrailing ? UIColor.clear : UIColor.black).cgColor,
+        ]
+        fadeMaskLayer.locations = [0.0, 0.06, 0.92, 1.0]
+        if tagsContainer.layer.mask !== fadeMaskLayer {
+            tagsContainer.layer.mask = fadeMaskLayer
+        }
     }
 
     override func layoutSubviews() {
@@ -646,21 +880,16 @@ final class KeyboardTagAccessoryView: UIInputView {
             ).cgPath
         }
 
-        let contentOverflows = tagsScrollView.contentSize.width > tagsScrollView.bounds.width + 1
-        tagsScrollView.alwaysBounceHorizontal = contentOverflows
-        if contentOverflows {
-            fadeMaskLayer.frame = tagsContainer.bounds
-            if tagsContainer.layer.mask !== fadeMaskLayer {
-                tagsContainer.layer.mask = fadeMaskLayer
-            }
-        } else {
-            tagsContainer.layer.mask = nil
-        }
+        updateScrollFadeMask()
     }
 
     func setTagsVisible(_ visible: Bool) {
         guard showsTags != visible else { return }
         showsTags = visible
+        if !visible {
+            activeCategory = nil
+            rebuildToolbarItems()
+        }
         applyLayoutForTagsVisibility()
     }
 
@@ -670,6 +899,9 @@ final class KeyboardTagAccessoryView: UIInputView {
     }
 
     private func applyLayoutForTagsVisibility() {
+        let isLevel2 = showsTags && activeCategory != nil
+        backButton.isHidden = !isLevel2
+        backSeparatorView.isHidden = !isLevel2
         tagsContainer.isHidden = !showsTags
         separatorView.isHidden = !showsTags
 
@@ -677,10 +909,13 @@ final class KeyboardTagAccessoryView: UIInputView {
         NSLayoutConstraint.deactivate(compactPillConstraints)
         NSLayoutConstraint.deactivate(expandedInnerConstraints)
         NSLayoutConstraint.deactivate(compactInnerConstraints)
+        NSLayoutConstraint.deactivate(level1LeadingConstraints)
+        NSLayoutConstraint.deactivate(level2LeadingConstraints)
 
         if showsTags {
             NSLayoutConstraint.activate(expandedPillConstraints)
             NSLayoutConstraint.activate(expandedInnerConstraints)
+            NSLayoutConstraint.activate(isLevel2 ? level2LeadingConstraints : level1LeadingConstraints)
             dismissTrailingConstraint?.constant = -4
         } else {
             NSLayoutConstraint.activate(compactPillConstraints)
@@ -693,10 +928,12 @@ final class KeyboardTagAccessoryView: UIInputView {
 
     private func updateSurfaceAppearance() {
         let isDark = traitCollection.userInterfaceStyle == .dark
-
-        separatorView.backgroundColor = isDark
+        let dividerColor = isDark
             ? UIColor.white.withAlphaComponent(0.16)
             : UIColor.black.withAlphaComponent(0.12)
+
+        separatorView.backgroundColor = dividerColor
+        backSeparatorView.backgroundColor = dividerColor
 
         if !usesNativeLiquidGlass {
             pillShadowContainer.layer.shadowColor = UIColor.black.cgColor

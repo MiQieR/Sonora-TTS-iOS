@@ -69,24 +69,37 @@ struct TranscriptTimeline: Equatable {
         return min(max(0, raw), max(0, duration - 0.1))
     }
 
+    private static let inlineTagRegex = try? NSRegularExpression(pattern: "<[a-zA-Z][a-zA-Z\\- ]{0,24}>")
+
     /// 结合正文字符、标点停顿与内联语音标记计算更贴合真实语速的朗读权重
     private static func readingWeight(for paragraph: String, isLast: Bool) -> Double {
         var working = paragraph
         var bonus = 0.0
 
         // 统计 Gemini 3.8 内联停顿与语音事件标记（它们不按字面字母朗读，而是占用固定停顿时长）
-        let tagWeights: [(String, Double)] = [
-            ("<long pause>", 8.0),
-            ("<short pause>", 4.0),
-            ("<laugh>", 3.5),
-            ("<sigh>", 3.0),
-            ("<breath>", 2.0),
+        let knownTagWeights: [String: Double] = [
+            "<long pause>": 8.0,
+            "<short pause>": 4.0,
+            "<laugh>": 3.5,
+            "<cackle>": 3.5,
+            "<yawn>": 3.5,
+            "<sigh>": 3.0,
+            "<heavy breath>": 2.5,
+            "<breath>": 2.0,
         ]
-        for (tag, weight) in tagWeights {
-            let parts = working.components(separatedBy: tag)
-            if parts.count > 1 {
-                bonus += Double(parts.count - 1) * weight
-                working = parts.joined()
+        if let regex = Self.inlineTagRegex {
+            let nsWorking = working as NSString
+            let matches = regex.matches(in: working, range: NSRange(location: 0, length: nsWorking.length))
+            if !matches.isEmpty {
+                for match in matches {
+                    let rawTag = nsWorking.substring(with: match.range).lowercased()
+                    bonus += knownTagWeights[rawTag] ?? 2.5
+                }
+                working = regex.stringByReplacingMatches(
+                    in: working,
+                    range: NSRange(location: 0, length: nsWorking.length),
+                    withTemplate: ""
+                )
             }
         }
 

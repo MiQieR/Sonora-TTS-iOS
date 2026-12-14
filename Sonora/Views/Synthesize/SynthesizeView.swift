@@ -148,9 +148,13 @@ struct SynthesizeView: View {
                     Menu {
                         if viewModel.selectedModel.isGemini38 {
                             Section("插入朗读标记") {
-                                ForEach(InlineSpeechTag.gemini38Tags, id: \.tag) { tag in
-                                    Button("\(tag.label)  \(tag.tag)") {
-                                        editor.insertTag(tag.tag, fallbackText: $viewModel.inputText)
+                                ForEach(InlineSpeechTagCategory.gemini38Categories) { category in
+                                    Menu(category.title) {
+                                        ForEach(category.tags, id: \.tag) { tag in
+                                            Button(tag.label) {
+                                                editor.insertTag(tag.tag, fallbackText: $viewModel.inputText)
+                                            }
+                                        }
                                     }
                                 }
                             }
@@ -170,7 +174,8 @@ struct SynthesizeView: View {
                     LongTextEditor(
                         text: $viewModel.inputText, isFocused: $editorFocused,
                         placeholder: "输入或粘贴要朗读的文字…",
-                        showInlineTags: viewModel.selectedModel.isGemini38, inlineTags: InlineSpeechTag.gemini38Tags,
+                        showInlineTags: viewModel.selectedModel.isGemini38,
+                        tagCategories: InlineSpeechTagCategory.gemini38Categories,
                         appearanceMode: appState.appearanceMode, appTheme: appState.appTheme, controller: editor
                     )
                     .frame(height: typeSize.isAccessibilitySize ? 240 : 112)
