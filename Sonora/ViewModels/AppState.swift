@@ -29,6 +29,7 @@ final class AppState: ObservableObject {
     @Published var toast: ToastMessage?
     @Published var loadingSampleVoiceName: String?
     @Published var activeExportPayload: ExportPayload?
+    @Published var pendingImportBackupURL: URL?
     @Published var playerSheetItem: GeneratedSpeechItem?
     @Published var isLibrarySelecting: Bool = false
     @Published private(set) var isPreparingExport = false
@@ -203,6 +204,21 @@ final class AppState: ObservableObject {
             try audioPlayer.play(url: fileURL, source: .speechItem(item), startingAt: time)
         } catch {
             showToast("无法播放音频：\(error.localizedDescription)", style: .error)
+        }
+    }
+
+    /// 处理外部通过系统「文件」App 分享或「用 Sonora 打开」传入的备份 ZIP 文件
+    func handleIncomingBackupURL(_ url: URL) {
+        guard url.isFileURL else { return }
+        do {
+            let stagedURL = try BackupImportFileHelper.stageLocalCopy(from: url)
+            if let previous = pendingImportBackupURL {
+                try? FileManager.default.removeItem(at: previous)
+            }
+            selectedTab = .settings
+            pendingImportBackupURL = stagedURL
+        } catch {
+            showToast("无法读取备份文件：\(error.localizedDescription)", style: .error)
         }
     }
 

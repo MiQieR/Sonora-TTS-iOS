@@ -1,6 +1,7 @@
 import XCTest
 import SwiftUI
 import Combine
+import UniformTypeIdentifiers
 @testable import Sonora
 
 final class SonoraTests: XCTestCase {
@@ -1302,6 +1303,54 @@ final class SonoraTests: XCTestCase {
 
         let state2 = AppState(defaults: defaults, libraryStore: SpeechLibraryStore(baseDirectory: libDir))
         XCTAssertEqual(state2.appTheme, .forestPaper)
+    }
+
+    @MainActor
+    func testBackupDocumentPickerAndIncomingURLImport() async throws {
+        // 1. 验证允许导入的文件类型包含标准 ZIP 与泛归档类型
+        let allowed = BackupImportFileHelper.allowedBackupContentTypes
+        XCTAssertTrue(allowed.contains(.zip))
+        XCTAssertTrue(allowed.contains(.archive))
+
+        // 2. 验证原生 UIDocumentPickerViewController 配置正确
+        let picker = BackupDocumentPickerPresenter.shared.makePickerController()
+        XCTAssertFalse(picker.allowsMultipleSelection)
+        XCTAssertTrue(picker.delegate === BackupDocumentPickerPresenter.shared)
+
+        // 3. 导出真实备份包，验证 stageLocalCopy、delegate 回调与外部「用 Sonora 打开」入口均可解析
+        let suite = "import_picker_test_\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        let libDir = FileManager.default.temporaryDirectory.appendingPathComponent(suite, isDirectory: true)
+        defer {
+            defaults.removePersistentDomain(forName: suite)
+            try? FileManager.default.removeItem(at: libDir)
+        }
+
+        let state = AppState(defaults: defaults, libraryStore: SpeechLibraryStore(baseDirectory: libDir))
+        let backupService = AppBackupService(appState: state)
+        let exportedURL = try await backupService.exportBackup(selectedModuleIDs: [SettingsBackupModule.moduleID])
+        defer { try? FileManager.default.removeItem(at: exportedURL.deletingLastPathComponent()) }
+
+        let stagedCopy = try BackupImportFileHelper.stageLocalCopy(from: exportedURL)
+        defer { try? FileManager.default.removeItem(at: stagedCopy) }
+        XCTAssertTrue(FileManager.default.fileExists(atPath: stagedCopy.path))
+        XCTAssertNotEqual(stagedCopy.standardizedFileURL, exportedURL.standardizedFileURL)
+
+        let report = try await backupService.inspectBackup(at: stagedCopy)
+        defer { report.cleanup() }
+        XCTAssertEqual(report.supportedModules.map(\.id), [SettingsBackupModule.moduleID])
+
+        // 4. 验证从「文件」App 用 Sonora 打开备份包时，自动切至设置页并挂起临时副本
+        state.selectedTab = .synthesize
+        state.handleIncomingBackupURL(exportedURL)
+        XCTAssertEqual(state.selectedTab, .settings)
+        let pendingURL = try XCTUnwrap(state.pendingImportBackupURL)
+        defer { try? FileManager.default.removeItem(at: pendingURL) }
+        XCTAssertTrue(FileManager.default.fileExists(atPath: pendingURL.path))
+
+        let incomingReport = try await backupService.inspectBackup(at: pendingURL)
+        defer { incomingReport.cleanup() }
+        XCTAssertEqual(incomingReport.supportedModules.map(\.id), [SettingsBackupModule.moduleID])
     }
 
     private static func makeSingleEntryStoreZIP(entryName: String, content: Data) -> Data {

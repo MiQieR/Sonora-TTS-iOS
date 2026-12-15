@@ -12,6 +12,9 @@ struct SonoraApp: App {
                 .environmentObject(appState.libraryStore)
                 .environmentObject(appState.stylePresetStore)
                 .environmentObject(appState.audioPlayer)
+                .onOpenURL { url in
+                    appState.handleIncomingBackupURL(url)
+                }
         }
     }
 }

@@ -1,5 +1,4 @@
 import SwiftUI
-import UniformTypeIdentifiers
 
 struct SettingsView: View {
     @EnvironmentObject private var appState: AppState
@@ -11,7 +10,6 @@ struct SettingsView: View {
     @State private var testingID: UUID?
     @State private var isCheckingUpdate = false
     @State private var updateStatusText: String?
-    @State private var isShowingBackupImporter = false
     @State private var isInspectingBackup = false
     @State private var pendingExportPayload: ExportPayload?
     @State private var activeImportReport: BackupInspectionReport?
@@ -109,7 +107,7 @@ struct SettingsView: View {
                                 .foregroundStyle(.primary)
                         }
                     }
-                    Button { isShowingBackupImporter = true } label: {
+                    Button { presentBackupImporter() } label: {
                         LabeledContent {
                             if isInspectingBackup {
                                 ProgressView()
@@ -208,12 +206,11 @@ struct SettingsView: View {
                 .environment(\.appTheme, appState.appTheme)
                 .preferredColorScheme(appState.appearanceMode.colorScheme)
             }
-            .fileImporter(
-                isPresented: $isShowingBackupImporter,
-                allowedContentTypes: [.zip],
-                allowsMultipleSelection: false
-            ) { result in
-                handleBackupFileSelection(result)
+            .onAppear {
+                consumePendingImportBackupIfNeeded()
+            }
+            .onChange(of: appState.pendingImportBackupURL) { _, _ in
+                consumePendingImportBackupIfNeeded()
             }
             .alert("删除 API 密钥？", isPresented: Binding(
                 get: { deleteKey != nil },
@@ -234,38 +231,42 @@ struct SettingsView: View {
     private static let appVersion = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String
     private static let appBuild = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String
 
-    private func handleBackupFileSelection(_ result: Result<[URL], Error>) {
+    private func presentBackupImporter() {
         guard !isInspectingBackup else { return }
-        switch result {
-        case .failure(let error):
-            appState.showToast("无法读取备份文件：\(error.localizedDescription)", style: .error)
-        case .success(let urls):
-            guard let sourceURL = urls.first else { return }
-            let didAccess = sourceURL.startAccessingSecurityScopedResource()
-            let tempCopy = FileManager.default.temporaryDirectory
-                .appendingPathComponent("Sonora_Import_\(UUID().uuidString).zip")
-            do {
-                try FileManager.default.copyItem(at: sourceURL, to: tempCopy)
-                if didAccess { sourceURL.stopAccessingSecurityScopedResource() }
-            } catch {
-                if didAccess { sourceURL.stopAccessingSecurityScopedResource() }
+        BackupDocumentPickerPresenter.shared.present { result in
+            guard let result else { return }
+            switch result {
+            case .failure(let error):
                 appState.showToast("无法读取备份文件：\(error.localizedDescription)", style: .error)
-                return
+            case .success(let tempCopy):
+                inspectStagedBackupFile(tempCopy)
             }
+        }
+    }
 
-            isInspectingBackup = true
-            Task {
-                defer {
-                    isInspectingBackup = false
-                    try? FileManager.default.removeItem(at: tempCopy)
-                }
-                do {
-                    let report = try await AppBackupService(appState: appState).inspectBackup(at: tempCopy)
-                    activeImportReport = report
-                    sheet = .importData(report)
-                } catch {
-                    appState.showToast(error.localizedDescription, style: .error)
-                }
+    private func consumePendingImportBackupIfNeeded() {
+        guard !isInspectingBackup, let stagedURL = appState.pendingImportBackupURL else { return }
+        appState.pendingImportBackupURL = nil
+        inspectStagedBackupFile(stagedURL)
+    }
+
+    private func inspectStagedBackupFile(_ tempCopy: URL) {
+        guard !isInspectingBackup else {
+            try? FileManager.default.removeItem(at: tempCopy)
+            return
+        }
+        isInspectingBackup = true
+        Task {
+            defer {
+                isInspectingBackup = false
+                try? FileManager.default.removeItem(at: tempCopy)
+            }
+            do {
+                let report = try await AppBackupService(appState: appState).inspectBackup(at: tempCopy)
+                activeImportReport = report
+                sheet = .importData(report)
+            } catch {
+                appState.showToast(error.localizedDescription, style: .error)
             }
         }
     }

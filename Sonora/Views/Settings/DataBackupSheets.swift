@@ -1,4 +1,158 @@
 import SwiftUI
+import UIKit
+import UniformTypeIdentifiers
+
+/// 备份导入文件拷贝辅助工具：将系统文件选择器或外部「用 Sonora 打开」传入的 URL 同步落地为本地临时副本
+enum BackupImportFileHelper {
+    /// 允许在文件选择器中勾选的备份归档类型（兼容标准 ZIP 与泛归档 UTI）
+    static var allowedBackupContentTypes: [UTType] {
+        var types: [UTType] = [.zip, .archive]
+        if let byExtension = UTType(filenameExtension: "zip"), !types.contains(byExtension) {
+            types.append(byExtension)
+        }
+        return types
+    }
+
+    static func stageLocalCopy(from sourceURL: URL, fileManager: FileManager = .default) throws -> URL {
+        let didAccess = sourceURL.startAccessingSecurityScopedResource()
+        defer {
+            if didAccess {
+                sourceURL.stopAccessingSecurityScopedResource()
+            }
+        }
+
+        let tempCopy = fileManager.temporaryDirectory
+            .appendingPathComponent("Sonora_Import_\(UUID().uuidString).zip")
+
+        var coordinationError: NSError?
+        var copyError: Error?
+        let coordinator = NSFileCoordinator()
+        coordinator.coordinate(readingItemAt: sourceURL, options: [], error: &coordinationError) { coordinatedURL in
+            do {
+                if fileManager.fileExists(atPath: tempCopy.path) {
+                    try fileManager.removeItem(at: tempCopy)
+                }
+                try fileManager.copyItem(at: coordinatedURL, to: tempCopy)
+            } catch {
+                copyError = error
+            }
+        }
+
+        if let copyError {
+            throw copyError
+        }
+        if let coordinationError {
+            // 部分沙盒/容器环境协调读取可能报错但文件已可直接拷贝，回退一次直接拷贝
+            do {
+                if fileManager.fileExists(atPath: tempCopy.path) {
+                    try fileManager.removeItem(at: tempCopy)
+                }
+                try fileManager.copyItem(at: sourceURL, to: tempCopy)
+            } catch {
+                throw coordinationError
+            }
+        }
+        return tempCopy
+    }
+}
+
+/// 原生 UIKit 备份文件选择器：
+/// 使用 `asCopy: true` 直接由系统拷贝选中文件到临时沙盒，避免 SwiftUI `.fileImporter`
+/// 默认 open-in-place (`asCopy: false`) 在部分 FileProvider 或容器环境下点击无响应，
+/// 并避免与 SwiftUI `.sheet` 同级挂载时的弹出冲突。
+@MainActor
+final class BackupDocumentPickerPresenter: NSObject, UIDocumentPickerDelegate, UIAdaptivePresentationControllerDelegate {
+    static let shared = BackupDocumentPickerPresenter()
+
+    private var onComplete: ((Result<URL, Error>?) -> Void)?
+    private weak var activePicker: UIDocumentPickerViewController?
+
+    func makePickerController() -> UIDocumentPickerViewController {
+        let picker = UIDocumentPickerViewController(
+            forOpeningContentTypes: BackupImportFileHelper.allowedBackupContentTypes,
+            asCopy: true
+        )
+        picker.allowsMultipleSelection = false
+        picker.shouldShowFileExtensions = true
+        picker.delegate = self
+        picker.presentationController?.delegate = self
+        return picker
+    }
+
+    func present(completion: @escaping (Result<URL, Error>?) -> Void) {
+        if let activePicker, activePicker.presentingViewController != nil, !activePicker.isBeingDismissed {
+            return
+        }
+        guard let host = Self.topMostViewController() else {
+            completion(.failure(CocoaError(.fileReadUnknown)))
+            return
+        }
+        onComplete = completion
+        let picker = makePickerController()
+        activePicker = picker
+        host.present(picker, animated: true)
+    }
+
+    func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
+        let completion = onComplete
+        onComplete = nil
+        activePicker = nil
+
+        let outcome: Result<URL, Error>?
+        if let sourceURL = urls.first {
+            do {
+                let stagedURL = try BackupImportFileHelper.stageLocalCopy(from: sourceURL)
+                outcome = .success(stagedURL)
+            } catch {
+                outcome = .failure(error)
+            }
+        } else {
+            outcome = nil
+        }
+
+        deliverAfterDismiss(controller: controller) {
+            completion?(outcome)
+        }
+    }
+
+    func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) {
+        let completion = onComplete
+        onComplete = nil
+        activePicker = nil
+        completion?(nil)
+    }
+
+    func presentationControllerDidDismiss(_ presentationController: UIPresentationController) {
+        let completion = onComplete
+        onComplete = nil
+        activePicker = nil
+        completion?(nil)
+    }
+
+    /// 等待文件选择器的 dismiss 动画彻底结束再触发回调，避免立刻弹出恢复确认 sheet 时被 UIKit 丢弃
+    private func deliverAfterDismiss(controller: UIDocumentPickerViewController, action: @escaping () -> Void) {
+        if let coordinator = controller.transitionCoordinator {
+            coordinator.animate(alongsideTransition: nil) { _ in
+                action()
+            }
+        } else if controller.presentingViewController != nil && !controller.isBeingDismissed {
+            controller.dismiss(animated: true, completion: action)
+        } else {
+            action()
+        }
+    }
+
+    private static func topMostViewController() -> UIViewController? {
+        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+        let activeScene = scenes.first { $0.activationState == .foregroundActive } ?? scenes.first
+        let keyWindow = activeScene?.windows.first(where: \.isKeyWindow) ?? activeScene?.windows.first
+        var top = keyWindow?.rootViewController
+        while let presented = top?.presentedViewController, !presented.isBeingDismissed {
+            top = presented
+        }
+        return top
+    }
+}
 
 struct ExportDataSheet: View {
     let onExportReady: (ExportPayload) -> Void
