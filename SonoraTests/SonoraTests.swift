@@ -392,6 +392,57 @@ final class SonoraTests: XCTestCase {
         let restoredCategories = collectButtons(in: accessory).filter { $0.accessibilityIdentifier?.hasPrefix("keyboard.category.") == true }
         XCTAssertEqual(restoredCategories.count, categories.count)
 
+        // 点击一级分类“呼吸”，验证超宽二级菜单支持从按钮上直接横滑且能滑到末尾的“松口气”“低语”
+        let breathingBtn = restoredCategories.first { $0.accessibilityIdentifier == "keyboard.category.breathing" }
+        XCTAssertNotNil(breathingBtn)
+        breathingBtn?.sendActions(for: .touchUpInside)
+        accessory.layoutIfNeeded()
+
+        func findScrollView(in view: UIView) -> TagStripScrollView? {
+            if let sv = view as? TagStripScrollView { return sv }
+            for sub in view.subviews {
+                if let found = findScrollView(in: sub) { return found }
+            }
+            return nil
+        }
+
+        let scrollView = findScrollView(in: accessory)
+        XCTAssertNotNil(scrollView)
+        if let scrollView {
+            scrollView.layoutIfNeeded()
+            XCTAssertTrue(scrollView.isScrollEnabled)
+            XCTAssertTrue(scrollView.canCancelContentTouches)
+            XCTAssertTrue(scrollView.alwaysBounceHorizontal)
+            XCTAssertGreaterThan(scrollView.contentSize.width, scrollView.bounds.width)
+
+            let breathingTags = collectButtons(in: scrollView).filter { $0.accessibilityIdentifier?.hasPrefix("keyboard.tag.") == true }
+            XCTAssertEqual(breathingTags.map { $0.configuration?.title }, ["换气", "深呼吸", "呼气", "喘息", "叹气", "松口气", "低语"])
+            for btn in breathingTags {
+                XCTAssertTrue(scrollView.touchesShouldCancel(in: btn), "按钮上应允许取消触摸以启动横向滚动: \(btn.configuration?.title ?? "")")
+            }
+
+            // 模拟横滑到最右侧，验证“松口气”和“低语”完整进入可视区域
+            let maxOffsetX = max(0, scrollView.contentSize.width + scrollView.contentInset.right - scrollView.bounds.width)
+            XCTAssertGreaterThan(maxOffsetX, 20)
+            scrollView.setContentOffset(CGPoint(x: maxOffsetX, y: 0), animated: false)
+            scrollView.delegate?.scrollViewDidScroll?(scrollView)
+
+            let visibleRect = CGRect(origin: scrollView.contentOffset, size: scrollView.bounds.size)
+            if let phewBtn = breathingTags.first(where: { $0.accessibilityIdentifier == "keyboard.tag.<phew>" }),
+               let whispersBtn = breathingTags.first(where: { $0.accessibilityIdentifier == "keyboard.tag.<whispers>" }) {
+                let phewFrame = phewBtn.convert(phewBtn.bounds, to: scrollView)
+                let whispersFrame = whispersBtn.convert(whispersBtn.bounds, to: scrollView)
+                XCTAssertTrue(visibleRect.contains(phewFrame), "滑到右侧后“松口气”应完全可见")
+                XCTAssertTrue(visibleRect.contains(whispersFrame), "滑到右侧后“低语”应完全可见")
+            } else {
+                XCTFail("缺少松口气或低语按钮")
+            }
+        }
+
+        // 返回一级态后再测试收起按钮与紧凑模式
+        backButton?.sendActions(for: .touchUpInside)
+        accessory.layoutIfNeeded()
+
         dismissButton?.sendActions(for: .touchUpInside)
         XCTAssertEqual(dismissCount, 1)
 

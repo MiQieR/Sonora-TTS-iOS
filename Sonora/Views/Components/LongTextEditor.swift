@@ -409,6 +409,18 @@ struct LongTextEditor: UIViewRepresentable {
     }
 }
 
+/// 允许在 UIButton 等 UIControl 上直接横向拖动滚动的标签条滚动容器
+/// （UIKit 默认 `touchesShouldCancel(in:)` 对 UIControl 返回 false，
+/// 在 `delaysContentTouches = false` 时会导致按在按钮上完全无法滑动）
+final class TagStripScrollView: UIScrollView {
+    override func touchesShouldCancel(in view: UIView) -> Bool {
+        if view is UIControl {
+            return true
+        }
+        return super.touchesShouldCancel(in: view)
+    }
+}
+
 /// iOS 原生悬浮毛玻璃胶囊键盘工具栏（总高 56pt，内置 46pt 悬浮胶囊）：
 /// - iOS 26+ 使用原生 Liquid Glass (`UIGlassEffect`) 与胶囊圆角配置
 /// - iOS 17–18 自动回退至系统毛玻璃材质 + 高光描边 + 轻柔投影，保持一致的悬浮质感
@@ -433,7 +445,7 @@ final class KeyboardTagAccessoryView: UIInputView, UIScrollViewDelegate {
     private let backButton = UIButton(type: .system)
     private let backSeparatorView = UIView()
     private let tagsContainer = UIView()
-    private let tagsScrollView = UIScrollView()
+    private let tagsScrollView = TagStripScrollView()
     private let tagsStackView = UIStackView()
     private let fadeMaskLayer = CAGradientLayer()
     private let separatorView = UIView()
@@ -465,7 +477,8 @@ final class KeyboardTagAccessoryView: UIInputView, UIScrollViewDelegate {
 
         if #available(iOS 26.0, *) {
             let glass = UIGlassEffect(style: .regular)
-            glass.isInteractive = true
+            // 胶囊内部包含多个独立按钮与横向滚动条，关闭容器级交互形变避免抢占滑动手势
+            glass.isInteractive = false
             self.pillEffectView = UIVisualEffectView(effect: glass)
             self.usesNativeLiquidGlass = true
         } else {
@@ -565,14 +578,20 @@ final class KeyboardTagAccessoryView: UIInputView, UIScrollViewDelegate {
 
         // 中部内容区（一级态均匀排布分类名；二级态平滑横滑展示该分类下的具体中文标记）
         tagsContainer.backgroundColor = .clear
+        tagsContainer.clipsToBounds = true
         tagsContainer.translatesAutoresizingMaskIntoConstraints = false
         contentView.addSubview(tagsContainer)
 
         tagsScrollView.delegate = self
+        tagsScrollView.accessibilityIdentifier = "keyboard.tagsScrollView"
         tagsScrollView.showsHorizontalScrollIndicator = false
         tagsScrollView.showsVerticalScrollIndicator = false
         tagsScrollView.alwaysBounceHorizontal = false
+        tagsScrollView.isScrollEnabled = true
+        tagsScrollView.isDirectionalLockEnabled = true
+        tagsScrollView.canCancelContentTouches = true
         tagsScrollView.delaysContentTouches = false
+        tagsScrollView.clipsToBounds = true
         tagsScrollView.contentInset = .zero
         tagsScrollView.translatesAutoresizingMaskIntoConstraints = false
         tagsContainer.addSubview(tagsScrollView)
@@ -779,6 +798,8 @@ final class KeyboardTagAccessoryView: UIInputView, UIScrollViewDelegate {
             self.rebuildToolbarItems()
             self.applyLayoutForTagsVisibility()
             self.layoutIfNeeded()
+            self.tagsScrollView.layoutIfNeeded()
+            self.updateScrollFadeMask()
         }
         if animated {
             UIView.transition(
@@ -803,6 +824,7 @@ final class KeyboardTagAccessoryView: UIInputView, UIScrollViewDelegate {
             // 二级态：显示该分类下所有具体标记（仅中文名），超过宽度可平滑横滑
             tagsStackView.distribution = .fill
             tagsStackView.spacing = 4
+            tagsScrollView.contentInset = UIEdgeInsets(top: 0, left: 0, bottom: 0, right: 8)
             stackMinWidthConstraint?.isActive = false
             for item in category.tags {
                 let btn = makePillTextButton(
@@ -819,6 +841,7 @@ final class KeyboardTagAccessoryView: UIInputView, UIScrollViewDelegate {
             // 一级态：均匀排布全部分类名
             tagsStackView.distribution = .equalSpacing
             tagsStackView.spacing = 4
+            tagsScrollView.contentInset = .zero
             stackMinWidthConstraint?.isActive = true
             for category in categories {
                 let btn = makePillTextButton(
@@ -840,7 +863,9 @@ final class KeyboardTagAccessoryView: UIInputView, UIScrollViewDelegate {
     }
 
     private func updateScrollFadeMask() {
-        let maxOffset = tagsScrollView.contentSize.width - tagsScrollView.bounds.width
+        let maxOffset = tagsScrollView.contentSize.width
+            + tagsScrollView.contentInset.right
+            - tagsScrollView.bounds.width
         let contentOverflows = maxOffset > 1
         tagsScrollView.alwaysBounceHorizontal = contentOverflows
         guard contentOverflows, tagsContainer.bounds.width > 0 else {
