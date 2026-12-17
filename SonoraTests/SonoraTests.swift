@@ -1049,6 +1049,7 @@ final class SonoraTests: XCTestCase {
         XCTAssertFalse(srcService.defaultExportSelection.contains(APIKeyBackupModule.moduleID))
         XCTAssertTrue(srcService.defaultExportSelection.contains(SettingsBackupModule.moduleID))
         XCTAssertTrue(srcService.defaultExportSelection.contains(SpeechLibraryBackupModule.moduleID))
+        XCTAssertTrue(srcService.defaultExportSelection.contains(CustomVoicesBackupModule.moduleID))
 
         let zipURL = try await srcService.exportBackup(selectedModuleIDs: srcService.defaultExportSelection, outputDirectory: outDir)
         XCTAssertTrue(fm.fileExists(atPath: zipURL.path))
@@ -1059,7 +1060,10 @@ final class SonoraTests: XCTestCase {
         let report = try await dstService.inspectBackup(at: zipURL)
         defer { report.cleanup() }
 
-        XCTAssertEqual(Set(report.supportedModules.map(\.id)), [SettingsBackupModule.moduleID, SpeechLibraryBackupModule.moduleID])
+        XCTAssertEqual(
+            Set(report.supportedModules.map(\.id)),
+            [SettingsBackupModule.moduleID, SpeechLibraryBackupModule.moduleID, CustomVoicesBackupModule.moduleID]
+        )
         XCTAssertTrue(report.unsupportedModules.isEmpty)
 
         let restoreResult = try dstService.restoreBackup(
@@ -1067,7 +1071,7 @@ final class SonoraTests: XCTestCase {
             selectedModuleIDs: Set(report.supportedModules.map(\.id)),
             strategy: .merge
         )
-        XCTAssertEqual(restoreResult.results.count, 2)
+        XCTAssertEqual(restoreResult.results.count, 3)
 
         // 验证设置、主题与语气样板恢复
         XCTAssertEqual(dstState.appearanceMode, .dark)
@@ -1405,6 +1409,263 @@ final class SonoraTests: XCTestCase {
         appendLE(&out, cdOffset)
         appendLE(&out, UInt16(0))
         return out
+    }
+
+    // MARK: - Voice Design, Voice Remixing & Custom Voices Tests
+
+    func testVoicesAPIDesignAndRemixPayloads() {
+        let designBody = GeminiTTSClient.buildCreateVoiceRequestBody(
+            prompt: "温暖低沉的深夜电台男声",
+            baseVoice: nil,
+            displayName: "深夜漫谈",
+            gender: "male",
+            languageCode: "zh-CN",
+            modelID: GeminiTTSModel.flash38.rawValue
+        )
+        XCTAssertEqual(designBody["store"] as? Bool, true)
+        let designVoice = designBody["voice"] as? [String: Any]
+        XCTAssertEqual(designVoice?["model"] as? String, "gemini-3.8-flash-tts")
+        XCTAssertEqual(designVoice?["type"] as? String, "prompted")
+        XCTAssertEqual(designVoice?["display_name"] as? String, "深夜漫谈")
+        XCTAssertEqual(designVoice?["gender"] as? String, "male")
+        XCTAssertEqual(designVoice?["language_code"] as? String, "zh-CN")
+        let designPrompted = designVoice?["prompted"] as? [String: Any]
+        XCTAssertEqual(designPrompted?["input"] as? String, "温暖低沉的深夜电台男声")
+        XCTAssertNil(designPrompted?["base_voice"])
+
+        let remixBody = GeminiTTSClient.buildCreateVoiceRequestBody(
+            prompt: "音调压低并放慢语速",
+            baseVoice: "voices/voice_base_001",
+            displayName: "Kore 沉稳版"
+        )
+        let remixVoice = remixBody["voice"] as? [String: Any]
+        let remixPrompted = remixVoice?["prompted"] as? [String: Any]
+        XCTAssertEqual(remixPrompted?["base_voice"] as? String, "voice_base_001")
+        XCTAssertEqual(remixPrompted?["input"] as? String, "音调压低并放慢语速")
+        XCTAssertEqual(GeminiTTSClient.normalizedVoicePathID("  voices/voice_abc123  "), "voice_abc123")
+    }
+
+    func testVoicesAPIResponseParsingAndPreferredKeyOrdering() throws {
+        let samplePCM = DecodedPCM(pcmData: Data(repeating: 0x05, count: 4800), sampleRate: 24000, channels: 1, bitsPerSample: 16)
+        let sampleWAV = AudioCodec.mergeAndEncodeWAV(segments: [samplePCM]).wavData
+        let responseObj: [String: Any] = [
+            "id": "voice_design_987654",
+            "type": "prompted",
+            "model": "gemini-3.8-flash-tts",
+            "display_name": "深夜漫谈",
+            "gender": "male",
+            "language_code": "zh-CN",
+            "expire_time": "2027-06-01T12:00:00Z",
+            "prompted": [
+                "input": "温暖低沉的电台男声",
+                "base_voice": "Kore",
+            ],
+            "sample_audio": [
+                "mime_type": "audio/wav",
+                "data": sampleWAV.base64EncodedString(),
+            ],
+        ]
+        let data = try JSONSerialization.data(withJSONObject: responseObj)
+        let keyA = APIKeyItem(id: UUID(), label: "Key A", rawKey: "AIzaSyTestKeyA12345", isEnabled: true)
+        let keyB = APIKeyItem(id: UUID(), label: "Key B", rawKey: "AIzaSyTestKeyB67890", isEnabled: true)
+
+        let parsed = try GeminiTTSClient.parseVoiceResourceResponse(data, usedKeyID: keyB.id, usedKeyLabel: keyB.label)
+        XCTAssertEqual(parsed.id, "voice_design_987654")
+        XCTAssertEqual(parsed.displayName, "深夜漫谈")
+        XCTAssertEqual(parsed.promptInput, "温暖低沉的电台男声")
+        XCTAssertEqual(parsed.baseVoice, "Kore")
+        XCTAssertNotNil(parsed.expireTime)
+        XCTAssertEqual(parsed.sampleAudioWAV, sampleWAV)
+
+        let prioritized = GeminiTTSClient.prioritizedKeys([(keyA, "secretA"), (keyB, "secretB")], preferredKeyID: keyB.id)
+        XCTAssertEqual(prioritized.first?.item.id, keyB.id)
+        XCTAssertEqual(prioritized.last?.item.id, keyA.id)
+    }
+
+    @MainActor
+    func testCustomVoiceStoreCRUDAndSearchAndSelectionResolution() throws {
+        let tempDir = FileManager.default.temporaryDirectory.appendingPathComponent("SonoraCustomVoiceStoreTest_\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: tempDir) }
+
+        let store = CustomVoiceStore(baseDirectory: tempDir)
+        let samplePCM = DecodedPCM(pcmData: Data(repeating: 0x11, count: 4800), sampleRate: 24000, channels: 1, bitsPerSample: 16)
+        let sampleWAV = AudioCodec.mergeAndEncodeWAV(segments: [samplePCM]).wavData
+
+        let designed = try store.addVoice(
+            remoteVoiceID: "voice_late_night_01",
+            displayName: "深夜漫谈",
+            sourceKind: .designed,
+            prompt: "温暖低沉的深夜电台男声",
+            sampleAudioData: sampleWAV
+        )
+        let remixed = try store.addVoice(
+            remoteVoiceID: "voice_kore_remix_02",
+            displayName: "柔和女播音",
+            sourceKind: .remixed,
+            prompt: "更温柔从容",
+            baseVoiceID: "Kore",
+            baseVoiceDisplayName: "Kore"
+        )
+
+        XCTAssertEqual(store.voices.count, 2)
+        XCTAssertTrue(store.hasSampleAudio(for: designed))
+        XCTAssertFalse(store.hasSampleAudio(for: remixed))
+
+        // 搜索同时匹配名称、prompt 与 baseVoice
+        XCTAssertEqual(store.filteredVoices(matching: "深夜").map(\.id), [designed.id])
+        XCTAssertEqual(store.filteredVoices(matching: "Kore").map(\.id), [remixed.id])
+        XCTAssertEqual(store.filteredVoices(matching: "voice_late_night_01").map(\.id), [designed.id])
+
+        // 存储标识解析
+        let resolvedCustom = store.resolveSelection(fromStorageToken: VoiceSelection.custom(designed).storageToken)
+        XCTAssertEqual(resolvedCustom, .custom(designed))
+        let resolvedPrebuilt = store.resolveSelection(fromStorageToken: "Puck")
+        XCTAssertEqual(resolvedPrebuilt, .prebuilt(TTSVoice.voice(named: "Puck")))
+
+        // 重命名并重新加载验证持久化
+        store.rename(id: designed.id, newName: "夜话电台")
+        let reloaded = CustomVoiceStore(baseDirectory: tempDir)
+        XCTAssertEqual(reloaded.voice(withID: designed.id)?.displayName, "夜话电台")
+
+        // 删除后同步清理本地试听 WAV
+        let sampleURL = try XCTUnwrap(reloaded.sampleAudioURL(for: designed))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: sampleURL.path))
+        reloaded.delete(id: designed.id)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: sampleURL.path))
+        XCTAssertEqual(reloaded.voices.count, 1)
+    }
+
+    @MainActor
+    func testSynthesizeViewModelCustomVoiceModelGuardAndMixedRecents() throws {
+        let suiteName = "com.sonora.tests.customVoiceGuard.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let tempDir = FileManager.default.temporaryDirectory.appendingPathComponent("SonoraVMCustomVoiceTest_\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: tempDir) }
+
+        let voiceStore = CustomVoiceStore(baseDirectory: tempDir)
+        let custom = try voiceStore.addVoice(
+            remoteVoiceID: "voice_guard_01",
+            displayName: "知性纪录片",
+            sourceKind: .designed,
+            prompt: "纪录片旁白"
+        )
+
+        let vm = SynthesizeViewModel(defaults: defaults, customVoiceStore: voiceStore)
+        vm.selectedModel = .flash25
+        vm.selectVoice(.custom(custom))
+
+        // 选用定制音色时自动切至 Gemini 3.8 Flash
+        XCTAssertEqual(vm.selectedModel, .flash38)
+        XCTAssertEqual(vm.selectedVoiceSelection, .custom(custom))
+
+        // 混合最近音色首位应为刚选中的定制音色
+        let recents = vm.recentVoiceSelections(limit: 4, customVoices: voiceStore.voices)
+        XCTAssertEqual(recents.first, .custom(custom))
+        XCTAssertEqual(recents.count, 4)
+
+        // 手动切回非 3.8 模型时自动回退至官方预构建音色
+        vm.selectModel(.flashPreview31)
+        XCTAssertEqual(vm.selectedModel, .flashPreview31)
+        XCTAssertFalse(vm.selectedVoiceSelection.isCustom)
+
+        // 再次选中定制音色后删除该音色，应自动回退至默认官方音色
+        vm.selectVoice(.custom(custom))
+        voiceStore.delete(id: custom.id)
+        vm.reconcileCustomVoices(voiceStore.voices)
+        XCTAssertEqual(vm.selectedVoiceSelection, .prebuilt(.defaultVoice))
+    }
+
+    @MainActor
+    func testCustomVoicesBackupExportAndRestoreMergeReplace() async throws {
+        let srcSuite = "com.sonora.tests.backupCustomSrc.\(UUID().uuidString)"
+        let dstSuite = "com.sonora.tests.backupCustomDst.\(UUID().uuidString)"
+        let srcDefaults = try XCTUnwrap(UserDefaults(suiteName: srcSuite))
+        let dstDefaults = try XCTUnwrap(UserDefaults(suiteName: dstSuite))
+        defer {
+            srcDefaults.removePersistentDomain(forName: srcSuite)
+            dstDefaults.removePersistentDomain(forName: dstSuite)
+        }
+
+        let tempRoot = FileManager.default.temporaryDirectory.appendingPathComponent("SonoraCustomBackupTest_\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: tempRoot) }
+
+        let srcVoices = CustomVoiceStore(baseDirectory: tempRoot.appendingPathComponent("src_voices", isDirectory: true))
+        let dstVoices = CustomVoiceStore(baseDirectory: tempRoot.appendingPathComponent("dst_voices", isDirectory: true))
+        let srcLib = SpeechLibraryStore(baseDirectory: tempRoot.appendingPathComponent("src_lib", isDirectory: true))
+        let dstLib = SpeechLibraryStore(baseDirectory: tempRoot.appendingPathComponent("dst_lib", isDirectory: true))
+
+        let srcState = AppState(defaults: srcDefaults, libraryStore: srcLib, customVoiceStore: srcVoices)
+        let dstState = AppState(defaults: dstDefaults, libraryStore: dstLib, customVoiceStore: dstVoices)
+
+        let samplePCM = DecodedPCM(pcmData: Data(repeating: 0x22, count: 4800), sampleRate: 24000, channels: 1, bitsPerSample: 16)
+        let sampleWAV = AudioCodec.mergeAndEncodeWAV(segments: [samplePCM]).wavData
+
+        let v1 = try srcVoices.addVoice(
+            remoteVoiceID: "voice_backup_001",
+            displayName: "备份音色一",
+            sourceKind: .designed,
+            prompt: "温柔讲故事",
+            sampleAudioData: sampleWAV
+        )
+        _ = try dstVoices.addVoice(
+            remoteVoiceID: "voice_existing_local",
+            displayName: "本地已有音色",
+            sourceKind: .imported
+        )
+
+        let srcVM = SynthesizeViewModel(defaults: srcDefaults, customVoiceStore: srcVoices)
+        srcVM.selectVoice(.custom(v1))
+
+        let srcService = AppBackupService(appState: srcState)
+        let archiveURL = try await srcService.exportBackup(
+            selectedModuleIDs: [CustomVoicesBackupModule.moduleID, SettingsBackupModule.moduleID],
+            outputDirectory: tempRoot.appendingPathComponent("out", isDirectory: true)
+        )
+
+        let dstService = AppBackupService(appState: dstState)
+        let report = try await dstService.inspectBackup(at: archiveURL)
+        defer { report.cleanup() }
+        XCTAssertTrue(report.supportedModules.contains(where: { $0.id == CustomVoicesBackupModule.moduleID && $0.itemCount == 1 }))
+
+        // 合并模式：保留本地已有 + 导入备份音色与试听缓存
+        _ = try dstService.restoreBackup(
+            from: report,
+            selectedModuleIDs: [CustomVoicesBackupModule.moduleID, SettingsBackupModule.moduleID],
+            strategy: .merge
+        )
+        XCTAssertEqual(dstVoices.voices.count, 2)
+        let restoredV1 = try XCTUnwrap(dstVoices.voice(withRemoteID: "voice_backup_001"))
+        XCTAssertTrue(dstVoices.hasSampleAudio(for: restoredV1))
+        XCTAssertEqual(dstDefaults.string(forKey: SonoraDefaultsKey.selectedVoice), VoiceSelection.custom(v1).storageToken)
+
+        // 覆盖模式：仅保留备份中的音色
+        _ = try dstService.restoreBackup(
+            from: report,
+            selectedModuleIDs: [CustomVoicesBackupModule.moduleID],
+            strategy: .replace
+        )
+        XCTAssertEqual(dstVoices.voices.count, 1)
+        XCTAssertEqual(dstVoices.voices.first?.remoteVoiceID, "voice_backup_001")
+    }
+
+    func testVoiceReplicationConsentCatalogAndIconConsistency() {
+        let gcZH = VoiceReplicationConsentCatalog.statement(for: "zh-CN", channel: .googleCloud)
+        XCTAssertEqual(gcZH.statement, "我是这段声音的所有者，并已同意通过 Google Cloud 创建我的声音合成模型。")
+
+        let devZH = VoiceReplicationConsentCatalog.statement(for: "zh-CN", channel: .geminiDeveloperAPI)
+        XCTAssertEqual(devZH.statement, "我是此声音的拥有者并授权谷歌使用此声音创建语音合成模型")
+
+        XCTAssertEqual(VoiceReplicationConsentCatalog.requiredSampleRateHz, 24_000)
+        XCTAssertEqual(VoiceReplicationConsentCatalog.requiredBitDepth, 16)
+        XCTAssertEqual(VoiceReplicationConsentCatalog.requiredChannelCount, 1)
+
+        // 验证定制音色角标图标与创作入口卡片图标严格一致
+        XCTAssertEqual(CustomVoiceSourceKind.designed.symbolName, "wand.and.stars")
+        XCTAssertEqual(CustomVoiceSourceKind.remixed.symbolName, "tuningfork")
+        XCTAssertEqual(CustomVoiceSourceKind.imported.symbolName, "square.and.arrow.down")
+        XCTAssertEqual(CustomVoiceSourceKind.replicated.symbolName, "mic.badge.plus")
     }
 }
 
