@@ -252,12 +252,20 @@ struct VoiceDesignSheet: View {
                         Text("试听新声线")
                             .font(.headline)
                             .foregroundStyle(palette.textPrimary)
-                        Text("\(draft.remote.id.prefix(16))… · \(GeneratedSpeechItem.formatTime(draft.auditionDuration))")
-                            .font(.system(.caption, design: .monospaced))
-                            .foregroundStyle(palette.textSecondary)
+                            .lineLimit(1)
+                        HStack(spacing: 4) {
+                            Text(draft.remote.id)
+                                .lineLimit(1)
+                                .truncationMode(.middle)
+                            Text("·")
+                            Text(GeneratedSpeechItem.formatTime(draft.auditionDuration))
+                                .monospacedDigit()
+                                .fixedSize(horizontal: true, vertical: false)
+                        }
+                        .font(.system(.caption, design: .monospaced))
+                        .foregroundStyle(palette.textSecondary)
                     }
-
-                    Spacer(minLength: 0)
+                    .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
 
                     if let wav = draft.auditionWAV {
                         Button {
@@ -270,14 +278,16 @@ struct VoiceDesignSheet: View {
                             HStack(spacing: 6) {
                                 Image(systemName: playing ? "stop.fill" : "play.fill")
                                     .font(.caption.weight(.semibold))
+                                    .frame(width: 12)
                                 Text(playing ? "停止" : "试听")
                                     .font(.subheadline.weight(.medium))
                             }
                             .foregroundStyle(warm ? palette.brandForeground : .white)
                             .padding(.horizontal, DS.Space.md)
-                            .frame(minHeight: DS.Touch.minTarget)
+                            .frame(minWidth: 84, minHeight: DS.Touch.minTarget)
                             .background(warm ? palette.brandFill : palette.accentFill, in: Capsule())
                         }
+                        .fixedSize(horizontal: true, vertical: false)
                         .buttonStyle(DSButtonStyle())
                     }
                 }

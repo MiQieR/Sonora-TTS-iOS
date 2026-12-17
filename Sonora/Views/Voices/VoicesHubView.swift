@@ -345,17 +345,20 @@ struct VoicesHubView: View {
                         StudioVoiceTile(
                             voice: voice,
                             isSelected: false,
-                            showsDetails: true,
-                            select: {
-                                UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                            showsDetails: true
+                        ) {
+                            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                            appState.applyVoiceToWorkspace(.prebuilt(voice))
+                        }
+                        .contextMenu {
+                            Button("去工作台朗读", systemImage: "waveform") {
                                 appState.applyVoiceToWorkspace(.prebuilt(voice))
-                            },
-                            onRemix: {
-                                UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                            }
+                            Button("基于此音色混音", systemImage: CustomVoiceSourceKind.remixed.symbolName) {
                                 appState.stopVoicePreview()
                                 activeSheet = .remix(.prebuilt(voice))
                             }
-                        )
+                        }
                     }
                 }
             }

@@ -315,14 +315,16 @@ struct VoiceRemixSheet: View {
                         HStack(spacing: 5) {
                             Image(systemName: isPlayingActiveChannel ? "stop.fill" : "play.fill")
                                 .font(.caption.weight(.semibold))
+                                .frame(width: 12)
                             Text(isPlayingActiveChannel ? "停止" : "试听")
                                 .font(.subheadline.weight(.medium))
                         }
                         .foregroundStyle(warm ? palette.brandForeground : .white)
                         .padding(.horizontal, DS.Space.md)
-                        .frame(minHeight: DS.Touch.minTarget)
+                        .frame(minWidth: 84, minHeight: DS.Touch.minTarget)
                         .background(warm ? palette.brandFill : palette.accentFill, in: Capsule())
                     }
+                    .fixedSize(horizontal: true, vertical: false)
                     .buttonStyle(DSButtonStyle())
                 }
 

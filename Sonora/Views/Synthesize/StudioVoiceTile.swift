@@ -5,7 +5,6 @@ struct StudioVoiceTile: View {
     let isSelected: Bool
     var showsDetails = false
     let select: () -> Void
-    var onRemix: (() -> Void)? = nil
 
     @Environment(\.appTheme) private var theme
     @Environment(\.colorScheme) private var scheme
@@ -18,76 +17,56 @@ struct StudioVoiceTile: View {
         let borderColor = isSelected ? palette.brandPrimary : palette.hairline
         let borderWidth: CGFloat = isSelected ? (warm ? 1.4 : 1.0) : palette.cardBorderWidth
 
-        VStack(alignment: .leading, spacing: 0) {
-            ZStack(alignment: .topTrailing) {
-                Button(action: select) {
-                    VStack(alignment: .leading, spacing: DS.Space.xs) {
-                        HStack {
-                            VoiceArtwork(voiceName: voice.name).frame(width: 48, height: 48)
-                            Spacer(minLength: DS.Touch.minTarget)
-                        }
-                        .padding(.bottom, DS.Space.xs)
-                        HStack(alignment: .center, spacing: DS.Space.xs) {
-                            Text(voice.name)
-                                .font(.headline)
-                                .foregroundStyle(palette.textPrimary)
-                            if isSelected {
-                                if warm {
-                                    Image(systemName: "checkmark")
-                                        .font(.system(size: 9, weight: .bold))
-                                        .foregroundStyle(Color(hex: 0x123B30))
-                                        .frame(width: 18, height: 18)
-                                        .background(Color(hex: 0xD8F59C), in: Circle())
-                                        .accessibilityHidden(true)
-                                } else {
-                                    Image(systemName: "checkmark.circle.fill")
-                                        .font(.caption)
-                                        .foregroundStyle(palette.accent)
-                                        .accessibilityHidden(true)
-                                }
+        ZStack(alignment: .topTrailing) {
+            Button(action: select) {
+                VStack(alignment: .leading, spacing: DS.Space.xs) {
+                    HStack {
+                        VoiceArtwork(voiceName: voice.name).frame(width: 48, height: 48)
+                        Spacer(minLength: DS.Touch.minTarget)
+                    }
+                    .padding(.bottom, DS.Space.xs)
+                    HStack(alignment: .center, spacing: DS.Space.xs) {
+                        Text(voice.name)
+                            .font(.headline)
+                            .foregroundStyle(palette.textPrimary)
+                        if isSelected {
+                            if warm {
+                                Image(systemName: "checkmark")
+                                    .font(.system(size: 9, weight: .bold))
+                                    .foregroundStyle(Color(hex: 0x123B30))
+                                    .frame(width: 18, height: 18)
+                                    .background(Color(hex: 0xD8F59C), in: Circle())
+                                    .accessibilityHidden(true)
+                            } else {
+                                Image(systemName: "checkmark.circle.fill")
+                                    .font(.caption)
+                                    .foregroundStyle(palette.accent)
+                                    .accessibilityHidden(true)
                             }
                         }
-                        Text("\(voice.gender.rawValue) · \(voice.styleCN)")
-                            .font(.caption.weight(.medium))
+                    }
+                    Text("\(voice.gender.rawValue) · \(voice.styleCN)")
+                        .font(.caption.weight(.medium))
+                        .foregroundStyle(palette.textSecondary)
+                    if showsDetails {
+                        DSHairlineDivider().padding(.vertical, DS.Space.xs)
+                        Text("\(voice.descriptionCN) · 音高\(voice.pitchCN)")
+                            .font(.caption)
                             .foregroundStyle(palette.textSecondary)
-                        if showsDetails {
-                            DSHairlineDivider().padding(.vertical, DS.Space.xs)
-                            Text("\(voice.descriptionCN) · 音高\(voice.pitchCN)")
-                                .font(.caption)
-                                .foregroundStyle(palette.textSecondary)
-                        }
                     }
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                    .padding(DS.Space.md)
-                    .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
-                .multilineTextAlignment(.leading)
-                .accessibilityHint("选用此音色")
-                .accessibilityAddTraits(isSelected ? .isSelected : [])
-                .accessibilityIdentifier("voice.select.\(voice.name)")
-
-                VoicePreviewButton(voice: voice)
-                    .padding([.top, .trailing], DS.Space.sm)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                .padding(DS.Space.md)
+                .contentShape(Rectangle())
             }
+            .buttonStyle(.plain)
+            .multilineTextAlignment(.leading)
+            .accessibilityHint("选用此音色")
+            .accessibilityAddTraits(isSelected ? .isSelected : [])
+            .accessibilityIdentifier("voice.select.\(voice.name)")
 
-            if let onRemix {
-                DSHairlineDivider()
-                    .padding(.horizontal, DS.Space.md)
-                HStack(spacing: DS.Space.xs) {
-                    Button(action: onRemix) {
-                        Label("混音", systemImage: CustomVoiceSourceKind.remixed.symbolName)
-                            .font(.caption.weight(.medium))
-                            .foregroundStyle(warm ? palette.brandPrimary : palette.accent)
-                            .frame(maxWidth: .infinity, minHeight: 38)
-                            .contentShape(Rectangle())
-                    }
-                    .buttonStyle(DSButtonStyle())
-                    .accessibilityLabel("基于 \(voice.name) 进行混音")
-                }
-                .padding(.horizontal, DS.Space.sm)
-                .padding(.vertical, 2)
-            }
+            VoicePreviewButton(voice: voice)
+                .padding([.top, .trailing], DS.Space.sm)
         }
         .background(
             RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
