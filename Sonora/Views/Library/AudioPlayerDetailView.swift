@@ -515,15 +515,17 @@ private struct TranscriptSegmentRow: View, Equatable {
                 .padding(.leading, 14)
                 .padding(.trailing, 12)
                 .padding(.vertical, 10)
-                .background(alignment: .leading) {
+                .background {
                     if isHighlighted {
-                        RoundedRectangle(cornerRadius: DS.Radius.sm, style: .continuous)
-                            .fill(palette.accent.opacity(0.11))
-                        Capsule()
-                            .fill(palette.accent)
-                            .frame(width: 3)
-                            .padding(.vertical, 8)
-                            .padding(.leading, 4)
+                        ZStack(alignment: .leading) {
+                            RoundedRectangle(cornerRadius: DS.Radius.sm, style: .continuous)
+                                .fill(palette.accent.opacity(0.11))
+                            Capsule()
+                                .fill(palette.accent)
+                                .frame(width: 3)
+                                .padding(.vertical, 8)
+                                .padding(.leading, 4)
+                        }
                     }
                 }
                 .contentShape(Rectangle())
