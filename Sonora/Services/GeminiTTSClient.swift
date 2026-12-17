@@ -3,9 +3,123 @@ import Foundation
 struct TTSRequestPayload {
     let text: String
     let model: GeminiTTSModel
-    let voice: TTSVoice
+    let voiceIdentifier: String
+    let voiceDisplayName: String
+    let preferredKeyID: UUID?
     let language: TTSLanguage
     let styleInstruction: String
+
+    init(
+        text: String,
+        model: GeminiTTSModel,
+        voice: TTSVoice,
+        language: TTSLanguage,
+        styleInstruction: String
+    ) {
+        self.text = text
+        self.model = model
+        self.voiceIdentifier = voice.name
+        self.voiceDisplayName = voice.name
+        self.preferredKeyID = nil
+        self.language = language
+        self.styleInstruction = styleInstruction
+    }
+
+    init(
+        text: String,
+        model: GeminiTTSModel,
+        voiceSelection: VoiceSelection,
+        language: TTSLanguage,
+        styleInstruction: String
+    ) {
+        self.text = text
+        self.model = model
+        self.voiceIdentifier = voiceSelection.apiVoiceIdentifier
+        self.voiceDisplayName = voiceSelection.displayName
+        self.preferredKeyID = voiceSelection.preferredKeyID
+        self.language = language
+        self.styleInstruction = styleInstruction
+    }
+
+    init(
+        text: String,
+        model: GeminiTTSModel,
+        voiceIdentifier: String,
+        voiceDisplayName: String? = nil,
+        preferredKeyID: UUID? = nil,
+        language: TTSLanguage = .auto,
+        styleInstruction: String = ""
+    ) {
+        self.text = text
+        self.model = model
+        self.voiceIdentifier = voiceIdentifier
+        self.voiceDisplayName = voiceDisplayName ?? voiceIdentifier
+        self.preferredKeyID = preferredKeyID
+        self.language = language
+        self.styleInstruction = styleInstruction
+    }
+}
+
+struct VoiceDesignRequest {
+    let prompt: String
+    let displayName: String?
+    let gender: CustomVoiceGenderHint
+    let languageCode: String?
+    let modelID: String
+
+    init(
+        prompt: String,
+        displayName: String? = nil,
+        gender: CustomVoiceGenderHint = .unspecified,
+        languageCode: String? = nil,
+        modelID: String = GeminiTTSModel.flash38.rawValue
+    ) {
+        self.prompt = prompt
+        self.displayName = displayName
+        self.gender = gender
+        self.languageCode = languageCode
+        self.modelID = modelID
+    }
+}
+
+struct VoiceRemixRequest {
+    let baseVoiceIdentifier: String
+    let prompt: String
+    let displayName: String?
+    let gender: CustomVoiceGenderHint
+    let languageCode: String?
+    let modelID: String
+
+    init(
+        baseVoiceIdentifier: String,
+        prompt: String,
+        displayName: String? = nil,
+        gender: CustomVoiceGenderHint = .unspecified,
+        languageCode: String? = nil,
+        modelID: String = GeminiTTSModel.flash38.rawValue
+    ) {
+        self.baseVoiceIdentifier = baseVoiceIdentifier
+        self.prompt = prompt
+        self.displayName = displayName
+        self.gender = gender
+        self.languageCode = languageCode
+        self.modelID = modelID
+    }
+}
+
+struct RemoteVoiceResource {
+    let id: String
+    let type: String
+    let model: String?
+    let displayName: String?
+    let gender: String?
+    let languageCode: String?
+    let promptInput: String?
+    let baseVoice: String?
+    let expireTime: Date?
+    let sampleAudioWAV: Data?
+    let usedKeyID: UUID
+    let usedKeyLabel: String
 }
 
 struct TTSSynthesisOutput {
@@ -84,9 +198,11 @@ final class GeminiTTSClient {
 
         guard let normalizedBase = Self.validatedBaseURL(baseURLString) else { throw GeminiTTSError.invalidBaseURL }
 
+        let orderedKeys = Self.prioritizedKeys(keys, preferredKeyID: request.preferredKeyID)
+
         let chunks = TextChunker.split(trimmedText, maxCharacters: request.model.recommendedChunkLimit)
         var segments: [DecodedPCM] = []
-        var lastUsedKey: APIKeyItem = keys[0].item
+        var lastUsedKey: APIKeyItem = orderedKeys[0].item
 
         // 维护当前优先 Key 索引：如果前一个 Key 在某一段失败并切换成功，后续分段直接复用健康的 Key
         var preferredKeyStartIndex = 0
@@ -94,7 +210,7 @@ final class GeminiTTSClient {
         for (chunkIndex, chunkText) in chunks.enumerated() {
             try Task.checkCancellation()
 
-            let rotatedKeys = Array(keys[preferredKeyStartIndex...]) + Array(keys[..<preferredKeyStartIndex])
+            let rotatedKeys = Array(orderedKeys[preferredKeyStartIndex...]) + Array(orderedKeys[..<preferredKeyStartIndex])
             var chunkReports: [KeyAttemptReport] = []
             var chunkPCM: DecodedPCM?
 
@@ -113,7 +229,7 @@ final class GeminiTTSClient {
                     let pcm = try await synthesizeSingleChunk(
                         text: chunkText,
                         model: request.model,
-                        voice: request.voice,
+                        voiceIdentifier: request.voiceIdentifier,
                         language: request.language,
                         styleInstruction: request.styleInstruction,
                         apiKey: candidate.secret,
@@ -124,7 +240,7 @@ final class GeminiTTSClient {
                     lastUsedKey = candidate.item
                     onKeyAttempt(candidate.item.id, .healthy, nil)
 
-                    if let actualIdx = keys.firstIndex(where: { $0.item.id == candidate.item.id }) {
+                    if let actualIdx = orderedKeys.firstIndex(where: { $0.item.id == candidate.item.id }) {
                         preferredKeyStartIndex = actualIdx
                     }
                     break
@@ -202,12 +318,374 @@ final class GeminiTTSClient {
         }
     }
 
+    // MARK: - Gemini Voices API (Voice Design / Voice Remixing / Get / Delete)
+
+    static func normalizedVoicePathID(_ rawID: String) -> String {
+        let trimmed = rawID.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmed.lowercased().hasPrefix("voices/") {
+            return String(trimmed.dropFirst("voices/".count))
+        }
+        return trimmed
+    }
+
+    static func buildCreateVoiceRequestBody(
+        prompt: String,
+        baseVoice: String? = nil,
+        displayName: String? = nil,
+        gender: String? = nil,
+        languageCode: String? = nil,
+        modelID: String = GeminiTTSModel.flash38.rawValue
+    ) -> [String: Any] {
+        var promptedPayload: [String: Any] = [
+            "input": prompt.trimmingCharacters(in: .whitespacesAndNewlines),
+        ]
+        if let base = baseVoice?.trimmingCharacters(in: .whitespacesAndNewlines), !base.isEmpty {
+            promptedPayload["base_voice"] = normalizedVoicePathID(base)
+        }
+
+        var voiceObject: [String: Any] = [
+            "model": modelID,
+            "type": "prompted",
+            "prompted": promptedPayload,
+        ]
+        if let name = displayName?.trimmingCharacters(in: .whitespacesAndNewlines), !name.isEmpty {
+            voiceObject["display_name"] = name
+        }
+        if let gender = gender?.trimmingCharacters(in: .whitespacesAndNewlines), !gender.isEmpty {
+            voiceObject["gender"] = gender
+        }
+        if let lang = languageCode?.trimmingCharacters(in: .whitespacesAndNewlines), !lang.isEmpty {
+            voiceObject["language_code"] = lang
+        }
+
+        return [
+            "store": true,
+            "voice": voiceObject,
+        ]
+    }
+
+    static func parseVoiceResourceResponse(
+        _ data: Data,
+        usedKeyID: UUID,
+        usedKeyLabel: String
+    ) throws -> RemoteVoiceResource {
+        guard let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+            throw GeminiTTSError.emptyAudioResponse("音色响应 JSON 解析失败")
+        }
+        // 兼容直接返回 Voice 对象或外层包裹 {"voice": {...}} 的情况
+        let json = (root["voice"] as? [String: Any]) ?? root
+
+        let rawID = (json["id"] as? String)
+            ?? (json["name"] as? String)
+            ?? (root["id"] as? String)
+        guard let rawID, !rawID.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            throw GeminiTTSError.emptyAudioResponse("音色响应缺少 voice ID")
+        }
+        let voiceID = normalizedVoicePathID(rawID)
+
+        let type = (json["type"] as? String) ?? "prompted"
+        let model = json["model"] as? String
+        let displayName = (json["display_name"] as? String) ?? (json["displayName"] as? String)
+        let gender = json["gender"] as? String
+        let languageCode = (json["language_code"] as? String) ?? (json["languageCode"] as? String)
+
+        let prompted = json["prompted"] as? [String: Any]
+        let promptInput = prompted?["input"] as? String
+        let baseVoice = (prompted?["base_voice"] as? String) ?? (prompted?["baseVoice"] as? String)
+
+        let expireTime: Date?
+        if let rawExpire = (json["expire_time"] as? String) ?? (json["expireTime"] as? String) {
+            let formatterWithFrac = ISO8601DateFormatter()
+            formatterWithFrac.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+            let formatterPlain = ISO8601DateFormatter()
+            formatterPlain.formatOptions = [.withInternetDateTime]
+            expireTime = formatterWithFrac.date(from: rawExpire) ?? formatterPlain.date(from: rawExpire)
+        } else {
+            expireTime = nil
+        }
+
+        var sampleWAV: Data?
+        let sampleObj = (json["sample_audio"] as? [String: Any])
+            ?? (json["sampleAudio"] as? [String: Any])
+            ?? (root["sample_audio"] as? [String: Any])
+            ?? (root["sampleAudio"] as? [String: Any])
+        if let sampleObj,
+           let b64 = sampleObj["data"] as? String,
+           let rawAudio = Data(base64Encoded: b64, options: .ignoreUnknownCharacters),
+           !rawAudio.isEmpty {
+            let mime = (sampleObj["mime_type"] as? String) ?? (sampleObj["mimeType"] as? String)
+            if rawAudio.count >= 12,
+               rawAudio.prefix(4) == Data("RIFF".utf8),
+               rawAudio.subdata(in: 8..<12) == Data("WAVE".utf8) {
+                sampleWAV = rawAudio
+            } else {
+                let pcm = AudioCodec.extractPCM(from: rawAudio, mimeType: mime)
+                let encoded = AudioCodec.mergeAndEncodeWAV(segments: [pcm])
+                if !encoded.wavData.isEmpty {
+                    sampleWAV = encoded.wavData
+                }
+            }
+        }
+
+        return RemoteVoiceResource(
+            id: voiceID,
+            type: type,
+            model: model,
+            displayName: displayName,
+            gender: gender,
+            languageCode: languageCode,
+            promptInput: promptInput,
+            baseVoice: baseVoice,
+            expireTime: expireTime,
+            sampleAudioWAV: sampleWAV,
+            usedKeyID: usedKeyID,
+            usedKeyLabel: usedKeyLabel
+        )
+    }
+
+    /// Voice Design：通过自然语言描述创建持久化音色（`POST /v1beta/voices`）
+    func createDesignedVoice(
+        request: VoiceDesignRequest,
+        keys: [(item: APIKeyItem, secret: String)],
+        baseURLString: String,
+        onKeyAttempt: @escaping @Sendable (UUID, APIKeyStatus, String?) -> Void = { _, _, _ in }
+    ) async throws -> RemoteVoiceResource {
+        let prompt = request.prompt.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !prompt.isEmpty else { throw GeminiTTSError.emptyText }
+        let body = Self.buildCreateVoiceRequestBody(
+            prompt: prompt,
+            baseVoice: nil,
+            displayName: request.displayName,
+            gender: request.gender.apiValue,
+            languageCode: request.languageCode,
+            modelID: request.modelID
+        )
+        return try await executeVoiceCreation(
+            body: body,
+            keys: keys,
+            preferredKeyID: nil,
+            baseURLString: baseURLString,
+            onKeyAttempt: onKeyAttempt
+        )
+    }
+
+    /// Voice Remixing：基于现有音色 + 相对微调指令创建独立持久化音色（`POST /v1beta/voices`）
+    func createRemixedVoice(
+        request: VoiceRemixRequest,
+        keys: [(item: APIKeyItem, secret: String)],
+        preferredKeyID: UUID? = nil,
+        baseURLString: String,
+        onKeyAttempt: @escaping @Sendable (UUID, APIKeyStatus, String?) -> Void = { _, _, _ in }
+    ) async throws -> RemoteVoiceResource {
+        let prompt = request.prompt.trimmingCharacters(in: .whitespacesAndNewlines)
+        let base = Self.normalizedVoicePathID(request.baseVoiceIdentifier)
+        guard !prompt.isEmpty, !base.isEmpty else { throw GeminiTTSError.emptyText }
+        let body = Self.buildCreateVoiceRequestBody(
+            prompt: prompt,
+            baseVoice: base,
+            displayName: request.displayName,
+            gender: request.gender.apiValue,
+            languageCode: request.languageCode,
+            modelID: request.modelID
+        )
+        return try await executeVoiceCreation(
+            body: body,
+            keys: keys,
+            preferredKeyID: preferredKeyID,
+            baseURLString: baseURLString,
+            onKeyAttempt: onKeyAttempt
+        )
+    }
+
+    /// 获取已存储音色详情及 `sample_audio`（`GET /v1beta/voices/{voiceId}`）
+    func fetchVoice(
+        voiceID: String,
+        keys: [(item: APIKeyItem, secret: String)],
+        preferredKeyID: UUID? = nil,
+        baseURLString: String,
+        onKeyAttempt: @escaping @Sendable (UUID, APIKeyStatus, String?) -> Void = { _, _, _ in }
+    ) async throws -> RemoteVoiceResource {
+        guard !keys.isEmpty else { throw GeminiTTSError.noEnabledKeys }
+        guard let normalizedBase = Self.validatedBaseURL(baseURLString) else {
+            throw GeminiTTSError.invalidBaseURL
+        }
+        let cleanID = Self.normalizedVoicePathID(voiceID)
+        guard !cleanID.isEmpty,
+              let encodedID = cleanID.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed),
+              let url = URL(string: "\(normalizedBase)/v1beta/voices/\(encodedID)") else {
+            throw GeminiTTSError.invalidBaseURL
+        }
+
+        let orderedKeys = Self.prioritizedKeys(keys, preferredKeyID: preferredKeyID)
+        var reports: [KeyAttemptReport] = []
+
+        for candidate in orderedKeys {
+            try Task.checkCancellation()
+            do {
+                let data = try await sendRequest(url: url, method: "GET", apiKey: candidate.secret, body: nil)
+                let resource = try Self.parseVoiceResourceResponse(
+                    data,
+                    usedKeyID: candidate.item.id,
+                    usedKeyLabel: candidate.item.label
+                )
+                onKeyAttempt(candidate.item.id, .healthy, nil)
+                return resource
+            } catch is CancellationError {
+                throw GeminiTTSError.cancelled
+            } catch where Task.isCancelled {
+                throw GeminiTTSError.cancelled
+            } catch let error as GeminiTTSError {
+                let (status, msg) = classify(error: error)
+                onKeyAttempt(candidate.item.id, status, msg)
+                reports.append(KeyAttemptReport(
+                    keyID: candidate.item.id,
+                    keyLabel: candidate.item.label,
+                    status: status,
+                    message: msg
+                ))
+            } catch {
+                let msg = error.localizedDescription
+                onKeyAttempt(candidate.item.id, .failed, msg)
+                reports.append(KeyAttemptReport(
+                    keyID: candidate.item.id,
+                    keyLabel: candidate.item.label,
+                    status: .failed,
+                    message: msg
+                ))
+            }
+        }
+        throw GeminiTTSError.allKeysFailed(reports)
+    }
+
+    /// 删除云端存储的定制音色（`DELETE /v1beta/voices/{voiceId}`）
+    func deleteVoice(
+        voiceID: String,
+        keys: [(item: APIKeyItem, secret: String)],
+        preferredKeyID: UUID? = nil,
+        baseURLString: String
+    ) async throws {
+        guard !keys.isEmpty else { throw GeminiTTSError.noEnabledKeys }
+        guard let normalizedBase = Self.validatedBaseURL(baseURLString) else {
+            throw GeminiTTSError.invalidBaseURL
+        }
+        let cleanID = Self.normalizedVoicePathID(voiceID)
+        guard !cleanID.isEmpty,
+              let encodedID = cleanID.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed),
+              let url = URL(string: "\(normalizedBase)/v1beta/voices/\(encodedID)") else {
+            throw GeminiTTSError.invalidBaseURL
+        }
+
+        let orderedKeys = Self.prioritizedKeys(keys, preferredKeyID: preferredKeyID)
+        var reports: [KeyAttemptReport] = []
+
+        for candidate in orderedKeys {
+            try Task.checkCancellation()
+            do {
+                _ = try await sendRequest(url: url, method: "DELETE", apiKey: candidate.secret, body: nil)
+                return
+            } catch is CancellationError {
+                throw GeminiTTSError.cancelled
+            } catch where Task.isCancelled {
+                throw GeminiTTSError.cancelled
+            } catch let error as GeminiTTSError {
+                // 若返回 404，说明云端已不存在该音色，视为成功清理
+                if case .httpError(let code, _, _) = error, code == 404 {
+                    return
+                }
+                let (status, msg) = classify(error: error)
+                reports.append(KeyAttemptReport(
+                    keyID: candidate.item.id,
+                    keyLabel: candidate.item.label,
+                    status: status,
+                    message: msg
+                ))
+            } catch {
+                reports.append(KeyAttemptReport(
+                    keyID: candidate.item.id,
+                    keyLabel: candidate.item.label,
+                    status: .failed,
+                    message: error.localizedDescription
+                ))
+            }
+        }
+        throw GeminiTTSError.allKeysFailed(reports)
+    }
+
+    private func executeVoiceCreation(
+        body: [String: Any],
+        keys: [(item: APIKeyItem, secret: String)],
+        preferredKeyID: UUID?,
+        baseURLString: String,
+        onKeyAttempt: @escaping @Sendable (UUID, APIKeyStatus, String?) -> Void
+    ) async throws -> RemoteVoiceResource {
+        guard !keys.isEmpty else { throw GeminiTTSError.noEnabledKeys }
+        guard let normalizedBase = Self.validatedBaseURL(baseURLString),
+              let url = URL(string: "\(normalizedBase)/v1beta/voices") else {
+            throw GeminiTTSError.invalidBaseURL
+        }
+
+        let orderedKeys = Self.prioritizedKeys(keys, preferredKeyID: preferredKeyID)
+        var reports: [KeyAttemptReport] = []
+
+        for candidate in orderedKeys {
+            try Task.checkCancellation()
+            do {
+                let data = try await sendJSONRequest(url: url, apiKey: candidate.secret, body: body)
+                let resource = try Self.parseVoiceResourceResponse(
+                    data,
+                    usedKeyID: candidate.item.id,
+                    usedKeyLabel: candidate.item.label
+                )
+                onKeyAttempt(candidate.item.id, .healthy, nil)
+                return resource
+            } catch is CancellationError {
+                throw GeminiTTSError.cancelled
+            } catch where Task.isCancelled {
+                throw GeminiTTSError.cancelled
+            } catch let error as GeminiTTSError {
+                let (status, msg) = classify(error: error)
+                onKeyAttempt(candidate.item.id, status, msg)
+                reports.append(KeyAttemptReport(
+                    keyID: candidate.item.id,
+                    keyLabel: candidate.item.label,
+                    status: status,
+                    message: msg
+                ))
+            } catch {
+                let msg = error.localizedDescription
+                onKeyAttempt(candidate.item.id, .failed, msg)
+                reports.append(KeyAttemptReport(
+                    keyID: candidate.item.id,
+                    keyLabel: candidate.item.label,
+                    status: .failed,
+                    message: msg
+                ))
+            }
+        }
+        throw GeminiTTSError.allKeysFailed(reports)
+    }
+
+    static func prioritizedKeys(
+        _ keys: [(item: APIKeyItem, secret: String)],
+        preferredKeyID: UUID?
+    ) -> [(item: APIKeyItem, secret: String)] {
+        guard let preferredKeyID,
+              let index = keys.firstIndex(where: { $0.item.id == preferredKeyID }),
+              index > 0 else {
+            return keys
+        }
+        var reordered = keys
+        let preferred = reordered.remove(at: index)
+        reordered.insert(preferred, at: 0)
+        return reordered
+    }
+
     // MARK: - Single Chunk Protocol Routing (Supports all 5 official models)
 
     private func synthesizeSingleChunk(
         text: String,
         model: GeminiTTSModel,
-        voice: TTSVoice,
+        voiceIdentifier: String,
         language: TTSLanguage,
         styleInstruction: String,
         apiKey: String,
@@ -219,7 +697,7 @@ final class GeminiTTSClient {
                 return try await callInteractionsAPI(
                     text: text,
                     modelID: model.rawValue,
-                    voice: voice,
+                    voiceIdentifier: voiceIdentifier,
                     language: language,
                     styleInstruction: styleInstruction,
                     apiKey: apiKey,
@@ -232,7 +710,7 @@ final class GeminiTTSClient {
                         text: text,
                         modelID: model.rawValue,
                         isGemini38: true,
-                        voice: voice,
+                        voiceIdentifier: voiceIdentifier,
                         language: language,
                         styleInstruction: styleInstruction,
                         apiKey: apiKey,
@@ -248,7 +726,7 @@ final class GeminiTTSClient {
                     text: text,
                     modelID: model.rawValue,
                     isGemini38: false,
-                    voice: voice,
+                    voiceIdentifier: voiceIdentifier,
                     language: language,
                     styleInstruction: styleInstruction,
                     apiKey: apiKey,
@@ -261,7 +739,7 @@ final class GeminiTTSClient {
                         text: text,
                         modelID: fallbackID,
                         isGemini38: false,
-                        voice: voice,
+                        voiceIdentifier: voiceIdentifier,
                         language: language,
                         styleInstruction: styleInstruction,
                         apiKey: apiKey,
@@ -319,7 +797,7 @@ final class GeminiTTSClient {
     private func callInteractionsAPI(
         text: String,
         modelID: String,
-        voice: TTSVoice,
+        voiceIdentifier: String,
         language: TTSLanguage,
         styleInstruction: String,
         apiKey: String,
@@ -331,7 +809,7 @@ final class GeminiTTSClient {
         let body = Self.buildInteractionsRequestBody(
             text: text,
             modelID: modelID,
-            voiceName: voice.name,
+            voiceName: voiceIdentifier,
             language: language,
             styleInstruction: styleInstruction
         )
@@ -446,7 +924,7 @@ final class GeminiTTSClient {
         text: String,
         modelID: String,
         isGemini38: Bool,
-        voice: TTSVoice,
+        voiceIdentifier: String,
         language: TTSLanguage,
         styleInstruction: String,
         apiKey: String,
@@ -458,7 +936,7 @@ final class GeminiTTSClient {
         let body = Self.buildGenerateContentRequestBody(
             text: text,
             isGemini38: isGemini38,
-            voiceName: voice.name,
+            voiceName: voiceIdentifier,
             language: language,
             styleInstruction: styleInstruction
         )
@@ -495,11 +973,17 @@ final class GeminiTTSClient {
     // MARK: - Networking Helpers
 
     private func sendJSONRequest(url: URL, apiKey: String, body: [String: Any]) async throws -> Data {
+        try await sendRequest(url: url, method: "POST", apiKey: apiKey, body: body)
+    }
+
+    private func sendRequest(url: URL, method: String, apiKey: String, body: [String: Any]?) async throws -> Data {
         var req = URLRequest(url: url)
-        req.httpMethod = "POST"
-        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        req.httpMethod = method
         req.setValue(apiKey, forHTTPHeaderField: "x-goog-api-key")
-        req.httpBody = try JSONSerialization.data(withJSONObject: body)
+        if let body {
+            req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            req.httpBody = try JSONSerialization.data(withJSONObject: body)
+        }
 
         let (data, response) = try await session.data(for: req, delegate: EndpointRedirectPolicy.shared)
         guard let http = response as? HTTPURLResponse else {
