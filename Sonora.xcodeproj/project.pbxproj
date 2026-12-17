@@ -47,6 +47,11 @@
 		38DFCA159D3B43A9F5831ADF /* StudioVoiceTile.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6783F21703083CB6388D56A0 /* StudioVoiceTile.swift */; };
 		4FC88C45B3538A0019643FCD /* SynthesizeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A04CFAD2AC0B329F5372DF63 /* SynthesizeView.swift */; };
 		24D5645C30CF16F5923BA2FD /* VoicePickerSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB06DD04361B08C9E746F641 /* VoicePickerSheet.swift */; };
+		FB8E762A2305BFBCABB2C7F7 /* ImportVoiceIDSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8B197D8CAC1F3CDC55AFFC08 /* ImportVoiceIDSheet.swift */; };
+		8572FF1E2380A3C99FD3C486 /* VoiceDesignSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 91012169C551102684911DC7 /* VoiceDesignSheet.swift */; };
+		5323872BF9287CE7BAD97684 /* VoiceRemixSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 99B6D5DB2CD00883C16F7FF5 /* VoiceRemixSheet.swift */; };
+		1D33B3177F7B3A0F6B90337B /* VoiceReplicationPreviewSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = B8F2F8CCCE66270E21B9121F /* VoiceReplicationPreviewSheet.swift */; };
+		D317A6AD7C47B4BCDDD60A6B /* VoicesHubView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6C4A4D448F309DC6341E32CD /* VoicesHubView.swift */; };
 		AA400DFD4219F700A8EA7668 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 86BE5228102BBE430BCEEA46 /* Assets.xcassets */; };
 		B8E27F5F751694375D0C5849 /* VoiceSamples in Resources */ = {isa = PBXBuildFile; fileRef = A764324B1FC2DC9A0E368127 /* VoiceSamples */; };
 		CCE3892051FA29208891B469 /* SonoraTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3C68322954B85A200BCD9C57 /* SonoraTests.swift */; };
@@ -105,6 +110,11 @@
 		6783F21703083CB6388D56A0 /* StudioVoiceTile.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "StudioVoiceTile.swift"; path = "Sonora/Views/Synthesize/StudioVoiceTile.swift"; sourceTree = SOURCE_ROOT; };
 		A04CFAD2AC0B329F5372DF63 /* SynthesizeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "SynthesizeView.swift"; path = "Sonora/Views/Synthesize/SynthesizeView.swift"; sourceTree = SOURCE_ROOT; };
 		BB06DD04361B08C9E746F641 /* VoicePickerSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "VoicePickerSheet.swift"; path = "Sonora/Views/Synthesize/VoicePickerSheet.swift"; sourceTree = SOURCE_ROOT; };
+		8B197D8CAC1F3CDC55AFFC08 /* ImportVoiceIDSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "ImportVoiceIDSheet.swift"; path = "Sonora/Views/Voices/ImportVoiceIDSheet.swift"; sourceTree = SOURCE_ROOT; };
+		91012169C551102684911DC7 /* VoiceDesignSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "VoiceDesignSheet.swift"; path = "Sonora/Views/Voices/VoiceDesignSheet.swift"; sourceTree = SOURCE_ROOT; };
+		99B6D5DB2CD00883C16F7FF5 /* VoiceRemixSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "VoiceRemixSheet.swift"; path = "Sonora/Views/Voices/VoiceRemixSheet.swift"; sourceTree = SOURCE_ROOT; };
+		B8F2F8CCCE66270E21B9121F /* VoiceReplicationPreviewSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "VoiceReplicationPreviewSheet.swift"; path = "Sonora/Views/Voices/VoiceReplicationPreviewSheet.swift"; sourceTree = SOURCE_ROOT; };
+		6C4A4D448F309DC6341E32CD /* VoicesHubView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "VoicesHubView.swift"; path = "Sonora/Views/Voices/VoicesHubView.swift"; sourceTree = SOURCE_ROOT; };
 		86BE5228102BBE430BCEEA46 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; name = "Assets.xcassets"; path = "Sonora/Resources/Assets.xcassets"; sourceTree = SOURCE_ROOT; };
 		A764324B1FC2DC9A0E368127 /* VoiceSamples */ = {isa = PBXFileReference; lastKnownFileType = folder; name = "VoiceSamples"; path = "Sonora/Resources/VoiceSamples"; sourceTree = SOURCE_ROOT; };
 		141BE85673A1D7CFB5CE3F07 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; name = "Info.plist"; path = "Sonora/Resources/Info.plist"; sourceTree = SOURCE_ROOT; };
@@ -229,6 +239,7 @@
 				BC1B9C1CD59690B121009F3A /* RootTabView.swift */,
 				40570A97E19EFA9BCBA8F50C /* Settings */,
 				C2235776728C964FBFA2C4A1 /* Synthesize */,
+				3B6B4AB40E96AEAF504A9B29 /* Voices */,
 			);
 			name = "Views";
 			sourceTree = "<group>";
@@ -271,6 +282,18 @@
 				BB06DD04361B08C9E746F641 /* VoicePickerSheet.swift */,
 			);
 			name = "Synthesize";
+			sourceTree = "<group>";
+		};
+		3B6B4AB40E96AEAF504A9B29 /* Voices */ = {
+			isa = PBXGroup;
+			children = (
+				8B197D8CAC1F3CDC55AFFC08 /* ImportVoiceIDSheet.swift */,
+				91012169C551102684911DC7 /* VoiceDesignSheet.swift */,
+				99B6D5DB2CD00883C16F7FF5 /* VoiceRemixSheet.swift */,
+				B8F2F8CCCE66270E21B9121F /* VoiceReplicationPreviewSheet.swift */,
+				6C4A4D448F309DC6341E32CD /* VoicesHubView.swift */,
+			);
+			name = "Voices";
 			sourceTree = "<group>";
 		};
 		BFC937463906E5DB7A02A37C /* SonoraTests */ = {
@@ -404,6 +427,11 @@
 				38DFCA159D3B43A9F5831ADF /* StudioVoiceTile.swift in Sources */,
 				4FC88C45B3538A0019643FCD /* SynthesizeView.swift in Sources */,
 				24D5645C30CF16F5923BA2FD /* VoicePickerSheet.swift in Sources */,
+				FB8E762A2305BFBCABB2C7F7 /* ImportVoiceIDSheet.swift in Sources */,
+				8572FF1E2380A3C99FD3C486 /* VoiceDesignSheet.swift in Sources */,
+				5323872BF9287CE7BAD97684 /* VoiceRemixSheet.swift in Sources */,
+				1D33B3177F7B3A0F6B90337B /* VoiceReplicationPreviewSheet.swift in Sources */,
+				D317A6AD7C47B4BCDDD60A6B /* VoicesHubView.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

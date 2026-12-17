@@ -1,17 +1,29 @@
 import SwiftUI
 
 struct VoicePickerSheet: View {
-    @Binding var selectedVoice: TTSVoice
+    let selectedSelection: VoiceSelection
+    let onSelect: (VoiceSelection) -> Void
+
     @EnvironmentObject private var appState: AppState
+    @EnvironmentObject private var customVoiceStore: CustomVoiceStore
     @Environment(\.dismiss) private var dismiss
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.appTheme) private var theme
     @Environment(\.dynamicTypeSize) private var typeSize
 
     @State private var searchText: String = ""
     @State private var selectedGender: VoiceGender = .all
 
+    private var trimmedQuery: String {
+        searchText.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private var filteredCustomVoices: [CustomVoice] {
+        customVoiceStore.filteredVoices(matching: trimmedQuery)
+    }
+
     private var filteredVoices: [TTSVoice] {
-        let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let query = trimmedQuery.lowercased()
         return TTSVoice.allVoices.filter { voice in
             let matchesGender = selectedGender == .all || voice.gender == selectedGender
             guard matchesGender else { return false }
@@ -24,13 +36,15 @@ struct VoicePickerSheet: View {
     }
 
     var body: some View {
+        let palette = theme.palette
+
         NavigationStack {
             ZStack {
                 StudioAmbientBackground()
 
                 VStack(spacing: 0) {
                     VStack(spacing: DS.Space.md) {
-                        DSSearchField(prompt: "搜索音色名称或风格", text: $searchText)
+                        DSSearchField(prompt: "搜索官方或我的定制音色", text: $searchText)
 
                         Picker("性别", selection: $selectedGender) {
                             ForEach(VoiceGender.allCases) { gender in
@@ -45,10 +59,8 @@ struct VoicePickerSheet: View {
                     DSHairlineDivider()
 
                     ScrollView {
-                        VStack(alignment: .leading, spacing: DS.Space.md) {
-                            Label("\(filteredVoices.count) 种音色 · 可离线试听", systemImage: "headphones")
-                                .font(.caption).foregroundStyle(DS.ColorToken.textSecondary)
-                            if filteredVoices.isEmpty {
+                        VStack(alignment: .leading, spacing: DS.Space.lg) {
+                            if filteredCustomVoices.isEmpty && filteredVoices.isEmpty {
                                 ContentUnavailableView {
                                     Label("未找到匹配的音色", systemImage: "magnifyingglass")
                                 } actions: {
@@ -58,12 +70,54 @@ struct VoicePickerSheet: View {
                                     }
                                 }
                             } else {
-                                LazyVGrid(columns: [GridItem(typeSize.isAccessibilitySize ? .flexible() : .adaptive(minimum: 148), spacing: DS.Space.md)], spacing: DS.Space.md) {
-                                    ForEach(filteredVoices) { voice in
-                                        StudioVoiceTile(voice: voice, isSelected: voice == selectedVoice, showsDetails: true) {
-                                            UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                                            selectedVoice = voice
-                                            dismiss()
+                                if !filteredCustomVoices.isEmpty {
+                                    VStack(alignment: .leading, spacing: DS.Space.sm) {
+                                        Text("我的定制音色")
+                                            .font(.subheadline.weight(.semibold))
+                                            .foregroundStyle(palette.textSecondary)
+                                        LazyVGrid(
+                                            columns: [GridItem(typeSize.isAccessibilitySize ? .flexible() : .adaptive(minimum: 148), spacing: DS.Space.md)],
+                                            spacing: DS.Space.md
+                                        ) {
+                                            ForEach(filteredCustomVoices) { custom in
+                                                let selection = VoiceSelection.custom(custom)
+                                                StudioSelectionTile(
+                                                    selection: selection,
+                                                    isSelected: selection == selectedSelection,
+                                                    showsDetails: true
+                                                ) {
+                                                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                                                    onSelect(selection)
+                                                    dismiss()
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+
+                                if !filteredVoices.isEmpty {
+                                    VStack(alignment: .leading, spacing: DS.Space.sm) {
+                                        if !filteredCustomVoices.isEmpty {
+                                            Text("官方音色库")
+                                                .font(.subheadline.weight(.semibold))
+                                                .foregroundStyle(palette.textSecondary)
+                                        }
+                                        LazyVGrid(
+                                            columns: [GridItem(typeSize.isAccessibilitySize ? .flexible() : .adaptive(minimum: 148), spacing: DS.Space.md)],
+                                            spacing: DS.Space.md
+                                        ) {
+                                            ForEach(filteredVoices) { voice in
+                                                let selection = VoiceSelection.prebuilt(voice)
+                                                StudioVoiceTile(
+                                                    voice: voice,
+                                                    isSelected: selection == selectedSelection,
+                                                    showsDetails: true
+                                                ) {
+                                                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                                                    onSelect(selection)
+                                                    dismiss()
+                                                }
+                                            }
                                         }
                                     }
                                 }
@@ -74,9 +128,18 @@ struct VoicePickerSheet: View {
                     .scrollDismissesKeyboard(.interactively)
                 }
             }
-            .navigationTitle("音色库")
+            .navigationTitle("选择音色")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button {
+                        dismiss()
+                        appState.selectedTab = .voices
+                    } label: {
+                        Label("音色工坊", systemImage: CustomVoiceSourceKind.designed.symbolName)
+                            .font(.subheadline)
+                    }
+                }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button("完成") { dismiss() }
                         .font(DS.Typography.body(scheme))

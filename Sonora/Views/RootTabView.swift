@@ -9,6 +9,9 @@ struct RootTabView: View {
             SynthesizeView()
                 .tabItem { Label("工作台", systemImage: "waveform") }
                 .tag(AppTab.synthesize)
+            VoicesHubView()
+                .tabItem { Label("音色", systemImage: "person.wave.2.fill") }
+                .tag(AppTab.voices)
             LibraryView()
                 .tabItem { Label("语音库", systemImage: "music.note.list") }
                 .tag(AppTab.library)

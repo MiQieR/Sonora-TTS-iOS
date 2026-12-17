@@ -4,6 +4,7 @@ import UIKit
 struct SynthesizeView: View {
     @EnvironmentObject private var appState: AppState
     @EnvironmentObject private var apiKeyStore: APIKeyStore
+    @EnvironmentObject private var customVoiceStore: CustomVoiceStore
     @EnvironmentObject private var stylePresetStore: StylePresetStore
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -47,8 +48,15 @@ struct SynthesizeView: View {
             .sheet(item: $sheet) { option in
                 Group {
                     switch option {
-                    case .voice: VoicePickerSheet(selectedVoice: $viewModel.selectedVoice)
-                    case .model: ModelPickerSheet(selectedModel: $viewModel.selectedModel)
+                    case .voice:
+                        VoicePickerSheet(selectedSelection: viewModel.selectedVoiceSelection) { selection in
+                            viewModel.selectVoice(selection, appState: appState)
+                        }
+                    case .model:
+                        ModelPickerSheet(selectedModel: Binding(
+                            get: { viewModel.selectedModel },
+                            set: { viewModel.selectModel($0, appState: appState) }
+                        ))
                     case .language:
                         LanguagePickerSheet(selectedLanguage: $viewModel.selectedLanguage, detectedLanguageName: viewModel.detectedLanguageName)
                     case .presets:
@@ -65,7 +73,27 @@ struct SynthesizeView: View {
                 .environment(\.appTheme, appState.appTheme)
                 .preferredColorScheme(appState.appearanceMode.colorScheme)
             }
+            .onAppear {
+                viewModel.bind(customVoiceStore: customVoiceStore)
+                appState.currentWorkspaceText = viewModel.inputText
+                consumePendingVoiceSelectionIfNeeded()
+            }
+            .onChange(of: viewModel.inputText) { _, newValue in
+                appState.currentWorkspaceText = newValue
+            }
+            .onChange(of: customVoiceStore.voices) { _, newVoices in
+                viewModel.reconcileCustomVoices(newVoices)
+            }
+            .onChange(of: appState.pendingWorkspaceVoiceSelection) { _, _ in
+                consumePendingVoiceSelectionIfNeeded()
+            }
         }
+    }
+
+    private func consumePendingVoiceSelectionIfNeeded() {
+        guard let pending = appState.pendingWorkspaceVoiceSelection else { return }
+        appState.pendingWorkspaceVoiceSelection = nil
+        viewModel.selectVoice(pending, appState: appState)
     }
 
     private func workspace(wide: Bool) -> some View {
@@ -225,12 +253,19 @@ struct SynthesizeView: View {
                 HStack(spacing: DS.Space.sm) {
                     Button { open(.voice) } label: {
                         HStack(spacing: DS.Space.md) {
-                            VoiceArtwork(voiceName: viewModel.selectedVoice.name)
-                                .frame(width: 44, height: 44)
+                            VoiceArtwork(
+                                voiceName: viewModel.selectedVoiceSelection.displayName,
+                                sourceKind: viewModel.selectedVoiceSelection.sourceKind
+                            )
+                            .frame(width: 44, height: 44)
                             VStack(alignment: .leading, spacing: DS.Space.xs) {
-                                Text(viewModel.selectedVoice.name).font(.headline)
-                                Text("\(viewModel.selectedVoice.styleCN) · \(viewModel.selectedVoice.gender.rawValue)")
-                                    .font(.caption).foregroundStyle(.secondary)
+                                Text(viewModel.selectedVoiceSelection.displayName)
+                                    .font(.headline)
+                                    .lineLimit(1)
+                                Text(viewModel.selectedVoiceSelection.subtitle)
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                                    .lineLimit(1)
                             }
                             Spacer(minLength: 0)
                             Image(systemName: "chevron.right").font(.caption).foregroundStyle(.secondary)
@@ -240,7 +275,7 @@ struct SynthesizeView: View {
                     .buttonStyle(.plain)
                     .accessibilityHint("选择音色")
                     .accessibilityIdentifier("studio.voicePicker")
-                    VoicePreviewButton(voice: viewModel.selectedVoice, showsTitle: !typeSize.isAccessibilitySize)
+                    VoiceSelectionPreviewButton(selection: viewModel.selectedVoiceSelection, showsTitle: !typeSize.isAccessibilitySize)
                 }
                 .padding(DS.Space.sm)
                 .background(
@@ -364,28 +399,29 @@ struct SynthesizeView: View {
     }
 
     private var voiceLibrarySection: some View {
-        VStack(alignment: .leading, spacing: DS.Space.sm) {
+        let recents = viewModel.recentVoiceSelections(limit: 4, customVoices: customVoiceStore.voices)
+        return VStack(alignment: .leading, spacing: DS.Space.sm) {
             HStack {
-                Text("音色库").font(.title3.bold()).accessibilityAddTraits(.isHeader)
+                Text("最近音色").font(.title3.bold()).accessibilityAddTraits(.isHeader)
                 Spacer()
-                Button { open(.voice) } label: {
+                Button { appState.selectedTab = .voices } label: {
                     HStack(spacing: DS.Space.xs) {
-                        Text("全部 \(TTSVoice.allVoices.count) 种")
+                        Text("全部音色")
                         Image(systemName: "chevron.forward").font(.caption)
                     }
                     .font(.subheadline).frame(minHeight: DS.Touch.minTarget)
                 }
             }
             LazyVGrid(columns: [GridItem(typeSize.isAccessibilitySize ? .flexible() : .adaptive(minimum: 148), spacing: DS.Space.md)], spacing: DS.Space.md) {
-                ForEach(viewModel.recentVoices(limit: 4)) { voice in
-                    StudioVoiceTile(voice: voice, isSelected: voice == viewModel.selectedVoice) {
+                ForEach(recents) { selection in
+                    StudioSelectionTile(selection: selection, isSelected: selection == viewModel.selectedVoiceSelection) {
                         appState.stopVoicePreview()
-                        viewModel.selectedVoice = voice
+                        viewModel.selectVoice(selection, appState: appState)
                     }
                 }
             }
             .animation(reduceMotion ? nil : DS.Motion.quick, value: viewModel.recentVoiceNames)
-            Label("内置音色可离线试听，不消耗 API 额度。", systemImage: "headphones")
+            Label("内置音色与已保存的定制音色均支持离线试听。", systemImage: "headphones")
                 .font(.caption).foregroundStyle(DS.ColorToken.textSecondary)
         }
     }
@@ -437,7 +473,10 @@ private struct DraftResultCard: View {
         return DSCard {
             VStack(alignment: .leading, spacing: DS.Space.md) {
                 HStack {
-                    VoiceArtwork(voiceName: draft.voice.name).frame(width: 36, height: 36)
+                    VoiceArtwork(
+                        voiceName: draft.voiceDisplayName,
+                        sourceKind: draft.voiceSelection.sourceKind
+                    ).frame(width: 36, height: 36)
                     Text("生成结果").font(.headline)
                     Spacer()
                     DSBadge(
@@ -446,7 +485,7 @@ private struct DraftResultCard: View {
                         background: saved != nil && warm ? palette.success.opacity(0.14) : nil
                     )
                 }
-                Text("\(draft.voice.name) · \(draft.model.shortName) · \(GeneratedSpeechItem.formatTime(draft.durationSeconds))")
+                Text("\(draft.voiceDisplayName) · \(draft.model.shortName) · \(GeneratedSpeechItem.formatTime(draft.durationSeconds))")
                     .font(.caption).foregroundStyle(palette.textSecondary)
                 HStack {
                     Button {
