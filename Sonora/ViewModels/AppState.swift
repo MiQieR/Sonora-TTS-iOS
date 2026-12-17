@@ -7,8 +7,9 @@ extension Notification.Name {
 
 enum AppTab: Int, Hashable {
     case synthesize = 0
-    case library = 1
-    case settings = 2
+    case voices = 1
+    case library = 2
+    case settings = 3
 }
 
 struct ExportPayload: Identifiable {
@@ -28,6 +29,7 @@ final class AppState: ObservableObject {
     @Published var selectedTab: AppTab = .synthesize
     @Published var toast: ToastMessage?
     @Published var loadingSampleVoiceName: String?
+    @Published var loadingCustomVoiceID: UUID?
     @Published var activeExportPayload: ExportPayload?
     @Published var pendingImportBackupURL: URL?
     @Published var playerSheetItem: GeneratedSpeechItem?
@@ -35,6 +37,10 @@ final class AppState: ObservableObject {
     @Published private(set) var isPreparingExport = false
     /// 当前可见的详情播放器页面计数，> 0 时自动隐藏全局迷你播放条
     @Published var activePlayerDetailCount: Int = 0
+    /// 从「音色」Tab 或创作流程一键「去朗读」时，通知工作台切换至目标音色
+    @Published var pendingWorkspaceVoiceSelection: VoiceSelection?
+    /// 同步工作台当前草稿文本，供音色设计/混音的「引用当前文稿」快捷填入
+    @Published var currentWorkspaceText: String = ""
 
     var shouldShowMiniPlayer: Bool {
         selectedTab != .synthesize
@@ -66,6 +72,7 @@ final class AppState: ObservableObject {
     }
 
     let apiKeyStore: APIKeyStore
+    let customVoiceStore: CustomVoiceStore
     let libraryStore: SpeechLibraryStore
     let stylePresetStore: StylePresetStore
     let audioPlayer: AudioPlayerManager
@@ -76,6 +83,7 @@ final class AppState: ObservableObject {
 
     private var toastDismissTask: Task<Void, Never>?
     private var sampleTask: Task<Void, Never>?
+    private var previewTempURL: URL?
 
     private enum Keys {
         static let appearanceMode = SonoraDefaultsKey.appearanceMode
@@ -85,10 +93,16 @@ final class AppState: ObservableObject {
         static let autoSave = SonoraDefaultsKey.autoSaveToLibrary
     }
 
-    init(defaults: UserDefaults = .standard, libraryStore: SpeechLibraryStore? = nil, ttsClient: GeminiTTSClient = GeminiTTSClient()) {
+    init(
+        defaults: UserDefaults = .standard,
+        libraryStore: SpeechLibraryStore? = nil,
+        customVoiceStore: CustomVoiceStore? = nil,
+        ttsClient: GeminiTTSClient = GeminiTTSClient()
+    ) {
         SonoraDefaultsMigration.migrateIfNeeded(defaults: defaults)
         self.userDefaults = defaults
         self.apiKeyStore = APIKeyStore(defaults: defaults)
+        self.customVoiceStore = customVoiceStore ?? CustomVoiceStore()
         self.libraryStore = libraryStore ?? SpeechLibraryStore()
         self.stylePresetStore = StylePresetStore(defaults: defaults)
         self.ttsClient = ttsClient
@@ -170,11 +184,121 @@ final class AppState: ObservableObject {
         }
     }
 
+    /// 试听统一音色（官方预构建或用户定制）
+    func toggleVoiceSample(_ selection: VoiceSelection) {
+        switch selection {
+        case .prebuilt(let voice):
+            toggleVoiceSample(voice)
+        case .custom(let custom):
+            toggleCustomVoiceSample(custom)
+        }
+    }
+
+    /// 试听用户定制音色（优先播放本地离线缓存 WAV；若未缓存且有可用 API Key，自动拉取 `sample_audio` 并缓存）
+    func toggleCustomVoiceSample(_ voice: CustomVoice) {
+        if audioPlayer.isPlayingCustomVoiceSample(voice.id) {
+            audioPlayer.stop()
+            return
+        }
+        if loadingCustomVoiceID == voice.id { return }
+        stopVoicePreview()
+
+        if let localURL = customVoiceStore.sampleAudioURL(for: voice),
+           FileManager.default.fileExists(atPath: localURL.path) {
+            do {
+                try audioPlayer.play(
+                    url: localURL,
+                    source: .customVoiceSample(id: voice.id, displayName: voice.displayName)
+                )
+            } catch {
+                showToast("无法播放试听音频：\(error.localizedDescription)", style: .error)
+            }
+            return
+        }
+
+        let keys = apiKeyStore.enabledKeysWithSecrets
+        guard !keys.isEmpty else {
+            showToast("该定制音色暂无离线样例，请先配置 API Key 后获取试听。", style: .info)
+            return
+        }
+
+        loadingCustomVoiceID = voice.id
+        let baseURL = customBaseURL
+        sampleTask = Task { [weak self] in
+            guard let self else { return }
+            defer {
+                if !Task.isCancelled, self.loadingCustomVoiceID == voice.id {
+                    self.loadingCustomVoiceID = nil
+                }
+            }
+            do {
+                let remote = try await self.ttsClient.fetchVoice(
+                    voiceID: voice.remoteVoiceID,
+                    keys: keys,
+                    preferredKeyID: voice.boundKeyID,
+                    baseURLString: baseURL,
+                    onKeyAttempt: { keyID, status, errMsg in
+                        Task { @MainActor in
+                            self.apiKeyStore.recordResult(id: keyID, status: status, errorMessage: errMsg)
+                        }
+                    }
+                )
+                guard !Task.isCancelled else { return }
+                guard let wavData = remote.sampleAudioWAV, !wavData.isEmpty else {
+                    self.showToast("云端未返回该音色的示例音频，可直接选用后合成试听。", style: .info)
+                    return
+                }
+                try self.customVoiceStore.updateSampleAudio(id: voice.id, wavData: wavData)
+                if let updated = self.customVoiceStore.voice(withID: voice.id),
+                   let localURL = self.customVoiceStore.sampleAudioURL(for: updated) {
+                    try self.audioPlayer.play(
+                        url: localURL,
+                        source: .customVoiceSample(id: updated.id, displayName: updated.displayName)
+                    )
+                }
+            } catch {
+                guard !Task.isCancelled else { return }
+                self.showToast("获取试听失败：\(error.localizedDescription)", style: .error)
+            }
+        }
+    }
+
+    /// 播放内存中的临时试听 WAV（用于音色设计/混音保存前的试听与 A/B 对比）
+    func toggleTransientSamplePreview(key: String, wavData: Data, title: String) {
+        if audioPlayer.isPlayingPreviewAudio(key) {
+            audioPlayer.stop()
+            return
+        }
+        stopVoicePreview()
+        do {
+            let tempURL = FileManager.default.temporaryDirectory
+                .appendingPathComponent("sonora_voice_preview_\(UUID().uuidString).wav")
+            try wavData.write(to: tempURL, options: .atomic)
+            if let old = previewTempURL {
+                try? FileManager.default.removeItem(at: old)
+            }
+            previewTempURL = tempURL
+            try audioPlayer.play(url: tempURL, source: .previewAudio(key: key, title: title))
+        } catch {
+            showToast("无法播放预览音频：\(error.localizedDescription)", style: .error)
+        }
+    }
+
+    /// 选中音色并跳转到工作台准备朗读
+    func applyVoiceToWorkspace(_ selection: VoiceSelection) {
+        stopVoicePreview()
+        pendingWorkspaceVoiceSelection = selection
+        selectedTab = .synthesize
+    }
+
     func stopVoicePreview() {
         sampleTask?.cancel()
         sampleTask = nil
         loadingSampleVoiceName = nil
-        if case .voiceSample = audioPlayer.activeSource { audioPlayer.stop() }
+        loadingCustomVoiceID = nil
+        if audioPlayer.activeSource.isPreviewSample {
+            audioPlayer.stop()
+        }
     }
 
     /// 播放语音库中的已保存条目

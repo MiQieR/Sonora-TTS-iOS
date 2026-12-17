@@ -385,6 +385,7 @@ private struct SignalPlot: View {
 
 struct VoiceArtwork: View {
     let voiceName: String
+    var sourceKind: CustomVoiceSourceKind? = nil
 
     @Environment(\.appTheme) private var theme
     @Environment(\.colorScheme) private var scheme
@@ -425,15 +426,42 @@ struct VoiceArtwork: View {
     }
 
     var body: some View {
-        if theme.usesWarmPaperStyle {
-            forestPaperOrb
-        } else {
-            techContourArtwork
+        let palette = theme.palette
+        let warm = theme.usesWarmPaperStyle
+        Group {
+            if warm {
+                forestPaperOrb
+            } else {
+                techContourArtwork
+            }
+        }
+        .overlay(alignment: .bottomTrailing) {
+            if let sourceKind {
+                Image(systemName: sourceKind.symbolName)
+                    .font(.system(size: 9, weight: .semibold))
+                    .foregroundStyle(warm ? palette.brandPrimary : palette.accent)
+                    .frame(width: 18, height: 18)
+                    .background(palette.surface, in: Circle())
+                    .overlay {
+                        Circle().strokeBorder(palette.hairline, lineWidth: 0.75)
+                    }
+                    .offset(x: 3, y: 3)
+                    .accessibilityHidden(true)
+            }
         }
     }
 
+    private static func stableHash(_ text: String) -> Int {
+        var hash: UInt64 = 5381
+        for scalar in text.unicodeScalars {
+            hash = ((hash << 5) &+ hash) &+ UInt64(scalar.value)
+        }
+        return Int(hash & 0x7FFF_FFFF)
+    }
+
     private var techContourArtwork: some View {
-        let index = TTSVoice.allVoices.firstIndex { $0.name == voiceName } ?? 0
+        let index = TTSVoice.allVoices.firstIndex { $0.name.caseInsensitiveCompare(voiceName) == .orderedSame }
+            ?? (Self.stableHash(voiceName) % 24)
         let family = index % Self.palettes.count
         let palette = Self.palettes[family]
         return Canvas { context, size in
@@ -450,7 +478,8 @@ struct VoiceArtwork: View {
 
     private var forestPaperOrb: some View {
         let mood = Self.moodPalette(for: voiceName, scheme: scheme)
-        let initial = String(voiceName.prefix(1)).uppercased()
+        let trimmed = voiceName.trimmingCharacters(in: .whitespacesAndNewlines)
+        let initial = trimmed.isEmpty ? "S" : String(trimmed.prefix(1)).uppercased()
         return GeometryReader { proxy in
             let side = min(proxy.size.width, proxy.size.height)
             let cornerRadius = max(9, side * 0.28)
@@ -483,24 +512,28 @@ struct VoiceArtwork: View {
     }
 
     private static func moodPalette(for voiceName: String, scheme: ColorScheme) -> (background: Color, ink: Color) {
-        let voice = TTSVoice.allVoices.first { $0.name.caseInsensitiveCompare(voiceName) == .orderedSame }
-        let style = voice?.styleCN ?? ""
         let dark = scheme == .dark
+        let buckets: [(background: Color, ink: Color)] = [
+            dark ? (Color(hex: 0x3A311C), Color(hex: 0xF3D081)) : (Color(hex: 0xF8E8BD), Color(hex: 0x8A5A0F)),
+            dark ? (Color(hex: 0x3D251C), Color(hex: 0xF3A68D)) : (Color(hex: 0xF8D7C8), Color(hex: 0x9A3F22)),
+            dark ? (Color(hex: 0x22332B), Color(hex: 0xA8CBB9)) : (Color(hex: 0xDCE3DC), Color(hex: 0x355446)),
+            dark ? (Color(hex: 0x3A2A1E), Color(hex: 0xEBBF9B)) : (Color(hex: 0xF3DCC8), Color(hex: 0x81502E)),
+            dark ? (Color(hex: 0x1E352F), Color(hex: 0x9CD6C5)) : (Color(hex: 0xD9E8E3), Color(hex: 0x256254)),
+            dark ? (Color(hex: 0x2F273B), Color(hex: 0xCCB9E7)) : (Color(hex: 0xE4DCED), Color(hex: 0x5C4773)),
+        ]
 
-        switch style {
-        case "明亮", "欢快", "年轻", "进取":
-            return dark ? (Color(hex: 0x3A311C), Color(hex: 0xF3D081)) : (Color(hex: 0xF8E8BD), Color(hex: 0x8A5A0F))
-        case "热情", "活泼", "沙哑":
-            return dark ? (Color(hex: 0x3D251C), Color(hex: 0xF3A68D)) : (Color(hex: 0xF8D7C8), Color(hex: 0x9A3F22))
-        case "坚定", "平稳", "成熟", "博学":
-            return dark ? (Color(hex: 0x22332B), Color(hex: 0xA8CBB9)) : (Color(hex: 0xDCE3DC), Color(hex: 0x355446))
-        case "温暖", "柔和", "温柔", "友好":
-            return dark ? (Color(hex: 0x3A2A1E), Color(hex: 0xEBBF9B)) : (Color(hex: 0xF3DCC8), Color(hex: 0x81502E))
-        case "清晰", "轻松", "随和", "休闲":
-            return dark ? (Color(hex: 0x1E352F), Color(hex: 0x9CD6C5)) : (Color(hex: 0xD9E8E3), Color(hex: 0x256254))
-        default: // 知性、流畅、气息感等叙事气质
-            return dark ? (Color(hex: 0x2F273B), Color(hex: 0xCCB9E7)) : (Color(hex: 0xE4DCED), Color(hex: 0x5C4773))
+        if let voice = TTSVoice.allVoices.first(where: { $0.name.caseInsensitiveCompare(voiceName) == .orderedSame }) {
+            switch voice.styleCN {
+            case "明亮", "欢快", "年轻", "进取": return buckets[0]
+            case "热情", "活泼", "沙哑": return buckets[1]
+            case "坚定", "平稳", "成熟", "博学": return buckets[2]
+            case "温暖", "柔和", "温柔", "友好": return buckets[3]
+            case "清晰", "轻松", "随和", "休闲": return buckets[4]
+            default: return buckets[5]
+            }
         }
+
+        return buckets[stableHash(voiceName) % buckets.count]
     }
 }
 

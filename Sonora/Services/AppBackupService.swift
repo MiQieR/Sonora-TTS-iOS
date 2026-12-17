@@ -316,14 +316,11 @@ final class SettingsBackupModule: BackupModule {
         if let modelRaw = payload.selectedModel, GeminiTTSModel(rawValue: modelRaw) != nil {
             defaults.set(modelRaw, forKey: PrefKeys.selectedModel)
         }
-        if let voiceName = payload.selectedVoice,
-           TTSVoice.allVoices.contains(where: { $0.name.caseInsensitiveCompare(voiceName) == .orderedSame }) {
-            defaults.set(voiceName, forKey: PrefKeys.selectedVoice)
+        if let voiceToken = payload.selectedVoice, Self.isValidVoiceToken(voiceToken) {
+            defaults.set(voiceToken, forKey: PrefKeys.selectedVoice)
         }
         if let recentVoices = payload.recentVoices {
-            let validVoices = recentVoices.filter { candidate in
-                TTSVoice.allVoices.contains { $0.name.caseInsensitiveCompare(candidate) == .orderedSame }
-            }
+            let validVoices = recentVoices.filter(Self.isValidVoiceToken)
             if !validVoices.isEmpty {
                 defaults.set(validVoices, forKey: PrefKeys.recentVoices)
             }
@@ -354,6 +351,14 @@ final class SettingsBackupModule: BackupModule {
         }
 
         return BackupModuleImportResult(moduleID: id, displayName: displayName, summary: "设置")
+    }
+
+    private static func isValidVoiceToken(_ token: String) -> Bool {
+        if token.hasPrefix(VoiceSelection.customStoragePrefix) {
+            let idPart = String(token.dropFirst(VoiceSelection.customStoragePrefix.count))
+            return UUID(uuidString: idPart) != nil
+        }
+        return TTSVoice.allVoices.contains { $0.name.caseInsensitiveCompare(token) == .orderedSame }
     }
 
     private func readPayload(in moduleDirectory: URL) throws -> Payload {
@@ -607,6 +612,14 @@ final class APIKeyBackupModule: BackupModule {
         )
     }
 
+    private static func isValidVoiceToken(_ token: String) -> Bool {
+        if token.hasPrefix(VoiceSelection.customStoragePrefix) {
+            let idPart = String(token.dropFirst(VoiceSelection.customStoragePrefix.count))
+            return UUID(uuidString: idPart) != nil
+        }
+        return TTSVoice.allVoices.contains { $0.name.caseInsensitiveCompare(token) == .orderedSame }
+    }
+
     private func readPayload(in moduleDirectory: URL) throws -> Payload {
         let fileURL = moduleDirectory.appendingPathComponent(Self.fileName)
         guard FileManager.default.fileExists(atPath: fileURL.path) else {
@@ -615,6 +628,138 @@ final class APIKeyBackupModule: BackupModule {
         do {
             let data = try Data(contentsOf: fileURL)
             return try BackupCoding.decoder.decode(Payload.self, from: data)
+        } catch {
+            throw AppBackupError.corruptedModulePayload(displayName)
+        }
+    }
+}
+
+// MARK: - Built-in Module: Custom Voices
+
+@MainActor
+final class CustomVoicesBackupModule: BackupModule {
+    static let moduleID = "custom_voices"
+
+    let id = CustomVoicesBackupModule.moduleID
+    let displayName = "定制音色"
+    let symbolName = "person.wave.2.fill"
+    let schemaVersion = 1
+    let defaultExportSelected = true
+    let isSensitive = false
+
+    private let customVoiceStore: CustomVoiceStore
+    private let audioPlayer: AudioPlayerManager
+    private static let metadataFileName = "custom_voices.json"
+    private static let samplesFolderName = "samples"
+
+    init(customVoiceStore: CustomVoiceStore, audioPlayer: AudioPlayerManager) {
+        self.customVoiceStore = customVoiceStore
+        self.audioPlayer = audioPlayer
+    }
+
+    var hasExportableData: Bool {
+        !customVoiceStore.voices.isEmpty
+    }
+
+    func currentSummary() -> String {
+        let count = customVoiceStore.voices.count
+        guard count > 0 else { return "暂无定制音色" }
+        let bytes = customVoiceStore.totalSampleStorageBytes
+        if bytes > 0 {
+            let sizeText = ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file)
+            return "\(count) 个定制音色 · 试听缓存 \(sizeText)"
+        }
+        return "\(count) 个定制音色"
+    }
+
+    func exportData(to moduleDirectory: URL) throws -> BackupModuleExportResult {
+        let fm = FileManager.default
+        let samplesDir = moduleDirectory.appendingPathComponent(Self.samplesFolderName, isDirectory: true)
+        try fm.createDirectory(at: samplesDir, withIntermediateDirectories: true)
+
+        var exportedVoices: [CustomVoice] = []
+        var totalBytes: Int64 = 0
+
+        for voice in customVoiceStore.voices {
+            var copy = voice
+            if let sourceURL = customVoiceStore.sampleAudioURL(for: voice),
+               fm.fileExists(atPath: sourceURL.path),
+               let fileName = voice.sampleAudioFileName {
+                let targetURL = samplesDir.appendingPathComponent(fileName)
+                if fm.fileExists(atPath: targetURL.path) {
+                    try fm.removeItem(at: targetURL)
+                }
+                try fm.copyItem(at: sourceURL, to: targetURL)
+                let size = (try? fm.attributesOfItem(atPath: targetURL.path)[.size] as? NSNumber)?.int64Value ?? 0
+                totalBytes += size
+            } else {
+                copy.sampleAudioFileName = nil
+            }
+            exportedVoices.append(copy)
+        }
+
+        let metadataData = try BackupCoding.encoder.encode(exportedVoices)
+        try metadataData.write(to: moduleDirectory.appendingPathComponent(Self.metadataFileName), options: .atomic)
+        totalBytes += Int64(metadataData.count)
+
+        return BackupModuleExportResult(
+            itemCount: exportedVoices.count,
+            byteCount: totalBytes
+        )
+    }
+
+    func inspectBackup(entry: BackupManifest.ModuleEntry, moduleDirectory: URL) throws -> BackupModuleInspection {
+        let voices = try readVoices(in: moduleDirectory)
+        let summary: String
+        if voices.isEmpty {
+            summary = "无定制音色"
+        } else {
+            let sizeText = ByteCountFormatter.string(fromByteCount: entry.byteCount, countStyle: .file)
+            summary = "\(voices.count) 个定制音色 · \(sizeText)"
+        }
+        return BackupModuleInspection(
+            id: id,
+            displayName: displayName,
+            symbolName: symbolName,
+            summary: summary,
+            itemCount: voices.count,
+            byteCount: entry.byteCount,
+            isSensitive: isSensitive
+        )
+    }
+
+    func importData(entry: BackupManifest.ModuleEntry, moduleDirectory: URL, strategy: BackupImportStrategy) throws -> BackupModuleImportResult {
+        let voices = try readVoices(in: moduleDirectory)
+        let samplesDir = moduleDirectory.appendingPathComponent(Self.samplesFolderName, isDirectory: true)
+        let incoming: [(voice: CustomVoice, sourceSampleURL: URL?)] = voices.map { voice in
+            guard let fileName = voice.sampleAudioFileName, !fileName.isEmpty else {
+                return (voice, nil)
+            }
+            let safeName = URL(fileURLWithPath: fileName).lastPathComponent
+            let url = samplesDir.appendingPathComponent(safeName)
+            return (voice, FileManager.default.fileExists(atPath: url.path) ? url : nil)
+        }
+
+        if strategy == .replace && audioPlayer.activeSource.isPreviewSample {
+            audioPlayer.stop()
+        }
+
+        let result = try customVoiceStore.restoreBackupVoices(incoming, replaceExisting: strategy == .replace)
+        return BackupModuleImportResult(
+            moduleID: id,
+            displayName: displayName,
+            summary: "定制音色 \(result.imported) 个"
+        )
+    }
+
+    private func readVoices(in moduleDirectory: URL) throws -> [CustomVoice] {
+        let fileURL = moduleDirectory.appendingPathComponent(Self.metadataFileName)
+        guard FileManager.default.fileExists(atPath: fileURL.path) else {
+            throw AppBackupError.missingModulePayload(displayName)
+        }
+        do {
+            let data = try Data(contentsOf: fileURL)
+            return try BackupCoding.decoder.decode([CustomVoice].self, from: data)
         } catch {
             throw AppBackupError.corruptedModulePayload(displayName)
         }
@@ -633,6 +778,7 @@ final class AppBackupService {
 
     init(appState: AppState, additionalModules: [any BackupModule] = [], bundle: Bundle = .main) {
         self.modules = [
+            CustomVoicesBackupModule(customVoiceStore: appState.customVoiceStore, audioPlayer: appState.audioPlayer),
             SettingsBackupModule(appState: appState),
             SpeechLibraryBackupModule(libraryStore: appState.libraryStore, audioPlayer: appState.audioPlayer),
             APIKeyBackupModule(apiKeyStore: appState.apiKeyStore),

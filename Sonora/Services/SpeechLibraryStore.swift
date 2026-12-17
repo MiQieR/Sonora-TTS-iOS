@@ -39,6 +39,33 @@ final class SpeechLibraryStore: ObservableObject {
         usedKeyLabel: String,
         chunkCount: Int
     ) throws -> GeneratedSpeechItem {
+        try saveNewSpeech(
+            id: id,
+            wavData: wavData,
+            originalText: originalText,
+            model: model,
+            voiceName: voice.name,
+            languageDisplayName: languageDisplayName,
+            styleInstruction: styleInstruction,
+            durationSeconds: durationSeconds,
+            usedKeyLabel: usedKeyLabel,
+            chunkCount: chunkCount
+        )
+    }
+
+    @discardableResult
+    func saveNewSpeech(
+        id: UUID = UUID(),
+        wavData: Data,
+        originalText: String,
+        model: GeminiTTSModel,
+        voiceName: String,
+        languageDisplayName: String,
+        styleInstruction: String?,
+        durationSeconds: TimeInterval,
+        usedKeyLabel: String,
+        chunkCount: Int
+    ) throws -> GeneratedSpeechItem {
         let fileName = "\(id.uuidString).wav"
         let fileURL = audioDirectory.appendingPathComponent(fileName)
         try wavData.write(to: fileURL, options: .atomic)
@@ -50,7 +77,7 @@ final class SpeechLibraryStore: ObservableObject {
             originalText: originalText,
             modelID: model.rawValue,
             modelName: model.displayName,
-            voiceName: voice.name,
+            voiceName: voiceName,
             languageName: languageDisplayName,
             styleInstruction: trimmedStyle?.isEmpty == false ? trimmedStyle : nil,
             audioFileName: fileName,

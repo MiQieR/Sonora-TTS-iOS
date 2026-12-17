@@ -11,6 +11,8 @@ private final class PlaybackPosition {
 enum ActivePlaybackSource: Equatable {
     case none
     case voiceSample(voiceName: String)
+    case customVoiceSample(id: UUID, displayName: String)
+    case previewAudio(key: String, title: String)
     case speechItem(GeneratedSpeechItem)
     case transientDraft(id: UUID, title: String, voiceName: String)
 
@@ -19,6 +21,15 @@ enum ActivePlaybackSource: Equatable {
             return current.id == requested.id
         }
         return self == other
+    }
+
+    var isPreviewSample: Bool {
+        switch self {
+        case .voiceSample, .customVoiceSample, .previewAudio:
+            return true
+        case .speechItem, .transientDraft, .none:
+            return false
+        }
     }
 }
 
@@ -62,6 +73,20 @@ final class AudioPlayerManager: NSObject, ObservableObject {
 
     func isPlayingVoiceSample(_ voiceName: String) -> Bool {
         if case .voiceSample(let active) = activeSource, active == voiceName {
+            return isPlaying
+        }
+        return false
+    }
+
+    func isPlayingCustomVoiceSample(_ id: UUID) -> Bool {
+        if case .customVoiceSample(let activeID, _) = activeSource, activeID == id {
+            return isPlaying
+        }
+        return false
+    }
+
+    func isPlayingPreviewAudio(_ key: String) -> Bool {
+        if case .previewAudio(let activeKey, _) = activeSource, activeKey == key {
             return isPlaying
         }
         return false
@@ -273,6 +298,12 @@ final class AudioPlayerManager: NSObject, ObservableObject {
         case .voiceSample(let voiceName):
             info[MPMediaItemPropertyTitle] = "\(voiceName) 官方试听"
             info[MPMediaItemPropertyArtist] = "Sonora"
+        case .customVoiceSample(_, let displayName):
+            info[MPMediaItemPropertyTitle] = "\(displayName) 音色试听"
+            info[MPMediaItemPropertyArtist] = "Sonora"
+        case .previewAudio(_, let title):
+            info[MPMediaItemPropertyTitle] = title
+            info[MPMediaItemPropertyArtist] = "Sonora"
         case .none:
             return
         }
@@ -284,7 +315,7 @@ extension AudioPlayerManager: AVAudioPlayerDelegate {
     nonisolated func audioPlayerDidFinishPlaying(_ player: AVAudioPlayer, successfully flag: Bool) {
         Task { @MainActor in
             guard self.player === player else { return }
-            if case .voiceSample = self.activeSource {
+            if self.activeSource.isPreviewSample {
                 self.stop()
                 return
             }
@@ -302,7 +333,7 @@ private extension ActivePlaybackSource {
         switch self {
         case .speechItem, .transientDraft:
             return true
-        case .voiceSample, .none:
+        case .voiceSample, .customVoiceSample, .previewAudio, .none:
             return false
         }
     }

@@ -9,6 +9,7 @@ struct SonoraApp: App {
             RootTabView()
                 .environmentObject(appState)
                 .environmentObject(appState.apiKeyStore)
+                .environmentObject(appState.customVoiceStore)
                 .environmentObject(appState.libraryStore)
                 .environmentObject(appState.stylePresetStore)
                 .environmentObject(appState.audioPlayer)
