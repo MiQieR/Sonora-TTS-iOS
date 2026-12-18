@@ -71,6 +71,7 @@ final class CustomVoiceStore: ObservableObject {
                 || (voice.prompt?.lowercased().contains(trimmed) ?? false)
                 || (voice.baseVoiceDisplayName?.lowercased().contains(trimmed) ?? false)
                 || (voice.baseVoiceID?.lowercased().contains(trimmed) ?? false)
+                || voice.tags.contains(where: { $0.lowercased().contains(trimmed) })
                 || voice.sourceKind.displayName.lowercased().contains(trimmed)
         }
     }
@@ -91,7 +92,10 @@ final class CustomVoiceStore: ObservableObject {
         sampleScript: String? = nil,
         boundKeyID: UUID? = nil,
         boundKeyLabel: String? = nil,
-        expireTime: Date? = nil
+        expireTime: Date? = nil,
+        tags: [String] = [],
+        customIconSymbol: String? = nil,
+        customIconPaletteIndex: Int? = nil
     ) throws -> CustomVoice {
         let cleanedRemoteID = GeminiTTSClient.normalizedVoicePathID(remoteVoiceID)
         let cleanedName = displayName.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -126,7 +130,10 @@ final class CustomVoiceStore: ObservableObject {
             boundKeyLabel: boundKeyLabel,
             createdAt: Date(),
             lastUsedAt: nil,
-            expireTime: expireTime
+            expireTime: expireTime,
+            tags: tags,
+            customIconSymbol: customIconSymbol,
+            customIconPaletteIndex: customIconPaletteIndex
         )
 
         let updated = [record] + voices
@@ -162,6 +169,24 @@ final class CustomVoiceStore: ObservableObject {
         let trimmed = newName.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
         voices[index].displayName = trimmed
+        persist()
+    }
+
+    func updateProfile(
+        id: UUID,
+        displayName: String,
+        tags: [String],
+        customIconSymbol: String?,
+        customIconPaletteIndex: Int?
+    ) {
+        guard let index = voices.firstIndex(where: { $0.id == id }) else { return }
+        let trimmed = displayName.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !trimmed.isEmpty {
+            voices[index].displayName = trimmed
+        }
+        voices[index].tags = CustomVoiceTagPreset.sanitize(tags)
+        voices[index].customIconSymbol = customIconSymbol
+        voices[index].customIconPaletteIndex = customIconPaletteIndex
         persist()
     }
 
@@ -246,7 +271,10 @@ final class CustomVoiceStore: ObservableObject {
                     boundKeyLabel: entry.voice.boundKeyLabel,
                     createdAt: entry.voice.createdAt,
                     lastUsedAt: entry.voice.lastUsedAt,
-                    expireTime: entry.voice.expireTime
+                    expireTime: entry.voice.expireTime,
+                    tags: entry.voice.tags,
+                    customIconSymbol: entry.voice.customIconSymbol,
+                    customIconPaletteIndex: entry.voice.customIconPaletteIndex
                 )
                 restored.append(normalized)
             }

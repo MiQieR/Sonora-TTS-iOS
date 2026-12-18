@@ -61,10 +61,84 @@ enum CustomVoiceGenderHint: String, Codable, CaseIterable, Identifiable, Hashabl
     }
 }
 
-/// 用户创建或导入的自定义音色（对应 Gemini Voices API 的 `voice_...` 持久化资源）
+/// 定制音色可选自定义图标与配色预设
+struct CustomVoiceIconOption: Identifiable, Hashable {
+    let id: String
+    let symbolName: String?
+    let label: String
+
+    static let presets: [CustomVoiceIconOption] = [
+        CustomVoiceIconOption(id: "default", symbolName: nil, label: "默认"),
+        CustomVoiceIconOption(id: "mic", symbolName: "mic.fill", label: "麦克风"),
+        CustomVoiceIconOption(id: "waveform", symbolName: "waveform", label: "声波"),
+        CustomVoiceIconOption(id: "voice", symbolName: "person.wave.2.fill", label: "人声"),
+        CustomVoiceIconOption(id: "headphones", symbolName: "headphones", label: "监听"),
+        CustomVoiceIconOption(id: "music_mic", symbolName: "music.mic", label: "演唱"),
+        CustomVoiceIconOption(id: "radio", symbolName: "radio.fill", label: "电台"),
+        CustomVoiceIconOption(id: "book", symbolName: "book.closed.fill", label: "有声书"),
+        CustomVoiceIconOption(id: "masks", symbolName: "theatermasks.fill", label: "配音"),
+        CustomVoiceIconOption(id: "sparkles", symbolName: "sparkles", label: "灵感"),
+        CustomVoiceIconOption(id: "moon", symbolName: "moon.stars.fill", label: "深夜"),
+        CustomVoiceIconOption(id: "sun", symbolName: "sun.max.fill", label: "明亮"),
+        CustomVoiceIconOption(id: "leaf", symbolName: "leaf.fill", label: "自然"),
+        CustomVoiceIconOption(id: "flame", symbolName: "flame.fill", label: "活力"),
+        CustomVoiceIconOption(id: "heart", symbolName: "heart.fill", label: "温柔"),
+        CustomVoiceIconOption(id: "star", symbolName: "star.fill", label: "精选"),
+        CustomVoiceIconOption(id: "bolt", symbolName: "bolt.fill", label: "干练"),
+        CustomVoiceIconOption(id: "globe", symbolName: "globe", label: "多语"),
+    ]
+
+    static let paletteLabels: [String] = [
+        "紫罗兰",
+        "森林绿",
+        "暖陶橙",
+        "湖海蓝",
+        "玫瑰粉",
+        "墨玉青",
+    ]
+}
+
+/// 音色标签常用预设（用于声音复刻及定制音色归类检索）
+enum CustomVoiceTagPreset {
+    static let maxTagCount = 6
+
+    static let defaults: [String] = [
+        "本人声线",
+        "旁白",
+        "播客",
+        "有声书",
+        "温暖",
+        "低沉",
+        "清亮",
+        "温柔",
+        "沉稳",
+        "中文",
+        "英文",
+        "纪录片",
+    ]
+
+    static func sanitize(_ rawTags: [String]) -> [String] {
+        var seen = Set<String>()
+        var result: [String] = []
+        for raw in rawTags {
+            let trimmed = raw
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+                .replacingOccurrences(of: "#", with: "")
+            guard !trimmed.isEmpty else { continue }
+            let clipped = String(trimmed.prefix(12))
+            if seen.insert(clipped.lowercased()).inserted {
+                result.append(clipped)
+                if result.count >= maxTagCount { break }
+            }
+        }
+        return result
+    }
+}
+
+/// 用户创建或导入的自定义音色（对应 Gemini Voices API 的 `voice_...` 持久化资源或 `voicekey_...` 无状态密钥）
 struct CustomVoice: Identifiable, Codable, Hashable {
     let id: UUID
-    /// Google Voices API 返回的持久化音色 ID（如 `voice_abc123...`）
+    /// Google Voices API 返回的音色标识（有状态 `voice_...` 或无状态 `voicekey_...`）
     let remoteVoiceID: String
     /// 用户可编辑的展示名称
     var displayName: String
@@ -92,8 +166,101 @@ struct CustomVoice: Identifiable, Codable, Hashable {
     let boundKeyLabel: String?
     let createdAt: Date
     var lastUsedAt: Date?
-    /// 服务端返回的过期时间（每次用于合成或混音会自动续期 1 年）
+    /// 服务端返回的过期时间（有状态 1 年活跃续期，无状态固定 7 天）
     let expireTime: Date?
+    /// 用户自定义的音色标签（如「本人声线」「旁白」「温暖」）
+    var tags: [String]
+    /// 用户可选的自定义 SF Symbol 图标（nil 时使用默认声波轮廓/首字印章）
+    var customIconSymbol: String?
+    /// 用户可选的图标配色序号（0...5）
+    var customIconPaletteIndex: Int?
+
+    init(
+        id: UUID,
+        remoteVoiceID: String,
+        displayName: String,
+        sourceKind: CustomVoiceSourceKind,
+        prompt: String? = nil,
+        baseVoiceID: String? = nil,
+        baseVoiceDisplayName: String? = nil,
+        genderHint: String? = nil,
+        languageCode: String? = nil,
+        modelID: String = GeminiTTSModel.flash38.rawValue,
+        sampleAudioFileName: String? = nil,
+        sampleScript: String? = nil,
+        boundKeyID: UUID? = nil,
+        boundKeyLabel: String? = nil,
+        createdAt: Date = Date(),
+        lastUsedAt: Date? = nil,
+        expireTime: Date? = nil,
+        tags: [String] = [],
+        customIconSymbol: String? = nil,
+        customIconPaletteIndex: Int? = nil
+    ) {
+        self.id = id
+        self.remoteVoiceID = remoteVoiceID
+        self.displayName = displayName
+        self.sourceKind = sourceKind
+        self.prompt = prompt
+        self.baseVoiceID = baseVoiceID
+        self.baseVoiceDisplayName = baseVoiceDisplayName
+        self.genderHint = genderHint
+        self.languageCode = languageCode
+        self.modelID = modelID
+        self.sampleAudioFileName = sampleAudioFileName
+        self.sampleScript = sampleScript
+        self.boundKeyID = boundKeyID
+        self.boundKeyLabel = boundKeyLabel
+        self.createdAt = createdAt
+        self.lastUsedAt = lastUsedAt
+        self.expireTime = expireTime
+        self.tags = CustomVoiceTagPreset.sanitize(tags)
+        self.customIconSymbol = customIconSymbol
+        self.customIconPaletteIndex = customIconPaletteIndex
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case id, remoteVoiceID, displayName, sourceKind, prompt
+        case baseVoiceID, baseVoiceDisplayName, genderHint, languageCode, modelID
+        case sampleAudioFileName, sampleScript, boundKeyID, boundKeyLabel
+        case createdAt, lastUsedAt, expireTime
+        case tags, customIconSymbol, customIconPaletteIndex
+    }
+
+    /// 兼容旧版 metadata.json 与备份包（缺失 tags / customIconSymbol 字段时安全默认）
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(UUID.self, forKey: .id)
+        remoteVoiceID = try c.decode(String.self, forKey: .remoteVoiceID)
+        displayName = try c.decode(String.self, forKey: .displayName)
+        sourceKind = try c.decode(CustomVoiceSourceKind.self, forKey: .sourceKind)
+        prompt = try c.decodeIfPresent(String.self, forKey: .prompt)
+        baseVoiceID = try c.decodeIfPresent(String.self, forKey: .baseVoiceID)
+        baseVoiceDisplayName = try c.decodeIfPresent(String.self, forKey: .baseVoiceDisplayName)
+        genderHint = try c.decodeIfPresent(String.self, forKey: .genderHint)
+        languageCode = try c.decodeIfPresent(String.self, forKey: .languageCode)
+        modelID = try c.decodeIfPresent(String.self, forKey: .modelID) ?? GeminiTTSModel.flash38.rawValue
+        sampleAudioFileName = try c.decodeIfPresent(String.self, forKey: .sampleAudioFileName)
+        sampleScript = try c.decodeIfPresent(String.self, forKey: .sampleScript)
+        boundKeyID = try c.decodeIfPresent(UUID.self, forKey: .boundKeyID)
+        boundKeyLabel = try c.decodeIfPresent(String.self, forKey: .boundKeyLabel)
+        createdAt = try c.decode(Date.self, forKey: .createdAt)
+        lastUsedAt = try c.decodeIfPresent(Date.self, forKey: .lastUsedAt)
+        expireTime = try c.decodeIfPresent(Date.self, forKey: .expireTime)
+        tags = CustomVoiceTagPreset.sanitize(try c.decodeIfPresent([String].self, forKey: .tags) ?? [])
+        customIconSymbol = try c.decodeIfPresent(String.self, forKey: .customIconSymbol)
+        customIconPaletteIndex = try c.decodeIfPresent(Int.self, forKey: .customIconPaletteIndex)
+    }
+
+    /// 是否为 `store=false` 返回的无状态 7 天临时密钥（`voicekey_...`）
+    var isStatelessKey: Bool {
+        remoteVoiceID.trimmingCharacters(in: .whitespacesAndNewlines).lowercased().hasPrefix("voicekey_")
+    }
+
+    var isExpired: Bool {
+        guard let expireTime else { return false }
+        return expireTime <= Date()
+    }
 
     var shortRemoteID: String {
         let trimmed = remoteVoiceID.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -106,11 +273,17 @@ struct CustomVoice: Identifiable, Codable, Hashable {
         if let prompt = prompt?.trimmingCharacters(in: .whitespacesAndNewlines), !prompt.isEmpty {
             return prompt
         }
+        if !tags.isEmpty {
+            return tags.joined(separator: " · ")
+        }
         if let base = baseVoiceDisplayName?.trimmingCharacters(in: .whitespacesAndNewlines), !base.isEmpty {
             return "基于 \(base) 微调"
         }
         if let base = baseVoiceID?.trimmingCharacters(in: .whitespacesAndNewlines), !base.isEmpty {
             return "基于 \(base) 微调"
+        }
+        if sourceKind == .replicated {
+            return isStatelessKey ? "零云端留存 · 7 天临时密钥" : "高保真声音复刻"
         }
         return shortRemoteID
     }
@@ -225,6 +398,24 @@ enum VoiceSelection: Identifiable, Hashable {
             return nil
         case .custom(let voice):
             return voice.sourceKind
+        }
+    }
+
+    var customIconSymbol: String? {
+        switch self {
+        case .prebuilt:
+            return nil
+        case .custom(let voice):
+            return voice.customIconSymbol
+        }
+    }
+
+    var customIconPaletteIndex: Int? {
+        switch self {
+        case .prebuilt:
+            return nil
+        case .custom(let voice):
+            return voice.customIconPaletteIndex
         }
     }
 

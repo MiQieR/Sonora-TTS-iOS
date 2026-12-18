@@ -107,6 +107,29 @@ struct VoiceRemixRequest {
     }
 }
 
+struct VoiceReplicationRequest {
+    let sourceAudioWAV: Data
+    let consentAudioWAV: Data
+    let displayName: String?
+    /// `true` 为云端托管（`voice_...`，1年活跃续期）；`false` 为零云端留存无状态密钥（`voicekey_...`，固定7天有效）
+    let storeRemotely: Bool
+    let modelID: String
+
+    init(
+        sourceAudioWAV: Data,
+        consentAudioWAV: Data,
+        displayName: String? = nil,
+        storeRemotely: Bool = true,
+        modelID: String = GeminiTTSModel.flash38.rawValue
+    ) {
+        self.sourceAudioWAV = sourceAudioWAV
+        self.consentAudioWAV = consentAudioWAV
+        self.displayName = displayName
+        self.storeRemotely = storeRemotely
+        self.modelID = modelID
+    }
+}
+
 struct RemoteVoiceResource {
     let id: String
     let type: String
@@ -364,6 +387,36 @@ final class GeminiTTSClient {
         ]
     }
 
+    static func buildCreateReplicatedVoiceRequestBody(
+        sourceAudioWAV: Data,
+        consentAudioWAV: Data,
+        displayName: String? = nil,
+        storeRemotely: Bool = true,
+        modelID: String = GeminiTTSModel.flash38.rawValue
+    ) -> [String: Any] {
+        var voiceObject: [String: Any] = [
+            "model": modelID,
+            "type": "replicated",
+            "replicated": [
+                "source_audio": [
+                    "mime_type": "audio/wav",
+                    "data": sourceAudioWAV.base64EncodedString(),
+                ],
+                "consent_audio": [
+                    "mime_type": "audio/wav",
+                    "data": consentAudioWAV.base64EncodedString(),
+                ],
+            ],
+        ]
+        if let name = displayName?.trimmingCharacters(in: .whitespacesAndNewlines), !name.isEmpty {
+            voiceObject["display_name"] = name
+        }
+        return [
+            "store": storeRemotely,
+            "voice": voiceObject,
+        ]
+    }
+
     static func parseVoiceResourceResponse(
         _ data: Data,
         usedKeyID: UUID,
@@ -372,14 +425,21 @@ final class GeminiTTSClient {
         guard let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
             throw GeminiTTSError.emptyAudioResponse("音色响应 JSON 解析失败")
         }
-        // 兼容直接返回 Voice 对象或外层包裹 {"voice": {...}} 的情况
+        // 兼容直接返回 Voice 对象、外层包裹 {"voice": {...}}，以及 store=false 返回的 `key` (`voicekey_...`)
         let json = (root["voice"] as? [String: Any]) ?? root
 
-        let rawID = (json["id"] as? String)
-            ?? (json["name"] as? String)
-            ?? (root["id"] as? String)
-        guard let rawID, !rawID.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-            throw GeminiTTSError.emptyAudioResponse("音色响应缺少 voice ID")
+        let rawID = [
+            json["id"] as? String,
+            json["key"] as? String,
+            json["name"] as? String,
+            root["id"] as? String,
+            root["key"] as? String,
+        ]
+        .compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }
+        .first(where: { !$0.isEmpty })
+
+        guard let rawID else {
+            throw GeminiTTSError.emptyAudioResponse("音色响应缺少 voice ID 或 voice key")
         }
         let voiceID = normalizedVoicePathID(rawID)
 
@@ -495,6 +555,50 @@ final class GeminiTTSClient {
             baseURLString: baseURLString,
             onKeyAttempt: onKeyAttempt
         )
+    }
+
+    /// Voice Replication：通过参考音频 + 逐字授权声明音频克隆真实人声（`POST /v1beta/voices`，`type = "replicated"`）
+    func createReplicatedVoice(
+        request: VoiceReplicationRequest,
+        keys: [(item: APIKeyItem, secret: String)],
+        baseURLString: String,
+        onKeyAttempt: @escaping @Sendable (UUID, APIKeyStatus, String?) -> Void = { _, _, _ in }
+    ) async throws -> RemoteVoiceResource {
+        guard !request.sourceAudioWAV.isEmpty, !request.consentAudioWAV.isEmpty else {
+            throw GeminiTTSError.emptyAudioResponse("缺少参考音频或授权声明音频")
+        }
+        let body = Self.buildCreateReplicatedVoiceRequestBody(
+            sourceAudioWAV: request.sourceAudioWAV,
+            consentAudioWAV: request.consentAudioWAV,
+            displayName: request.displayName,
+            storeRemotely: request.storeRemotely,
+            modelID: request.modelID
+        )
+        return try await executeVoiceCreation(
+            body: body,
+            keys: keys,
+            preferredKeyID: nil,
+            baseURLString: baseURLString,
+            onKeyAttempt: onKeyAttempt
+        )
+    }
+
+    /// 针对声音复刻常见校验失败返回简洁的中文排查建议
+    static func replicationFailureHint(for rawError: String) -> String? {
+        let lower = rawError.lowercased()
+        if lower.contains("consent") || lower.contains("phrase") || lower.contains("verbatim") {
+            return "提示：授权声明录音须一字不差地清晰朗读对应语言的 Gemini API 官方声明文本，请检查是否漏字、错字或环境噪声过大。"
+        }
+        if lower.contains("speaker") || lower.contains("match") || lower.contains("same") {
+            return "提示：参考音频与授权声明须为同一位成年说话人在相似安静环境下录制。"
+        }
+        if lower.contains("watermark") || lower.contains("synthid") || lower.contains("c2pa") || lower.contains("synthetic") {
+            return "提示：仅支持真实人声干声录音，AI 合成语音或含 SynthID / C2PA 水印的音频会被拒绝。"
+        }
+        if lower.contains("tier") || lower.contains("billing") || lower.contains("permission") || lower.contains("403") {
+            return "提示：Gemini API 声音复刻要求 API Key 所属项目处于 Paid Tier 1 及以上计费层级。"
+        }
+        return nil
     }
 
     /// 获取已存储音色详情及 `sample_audio`（`GET /v1beta/voices/{voiceId}`）
