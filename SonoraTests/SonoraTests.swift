@@ -1651,11 +1651,23 @@ final class SonoraTests: XCTestCase {
     }
 
     func testVoiceReplicationConsentCatalogAndIconConsistency() {
-        let gcZH = VoiceReplicationConsentCatalog.statement(for: "zh-CN", channel: .googleCloud)
-        XCTAssertEqual(gcZH.statement, "我是这段声音的所有者，并已同意通过 Google Cloud 创建我的声音合成模型。")
+        XCTAssertEqual(VoiceReplicationConsentCatalog.statements.count, 30)
+        XCTAssertEqual(Set(VoiceReplicationConsentCatalog.statements.map(\.languageCode)).count, 30)
 
-        let devZH = VoiceReplicationConsentCatalog.statement(for: "zh-CN", channel: .geminiDeveloperAPI)
+        let devZH = VoiceReplicationConsentCatalog.statement(for: "zh-CN")
         XCTAssertEqual(devZH.statement, "我是此声音的拥有者并授权谷歌使用此声音创建语音合成模型")
+
+        let devEN = VoiceReplicationConsentCatalog.statement(for: "en-US")
+        XCTAssertEqual(devEN.statement, "I am the owner of this voice and I consent to Google using this voice to create a synthetic voice model.")
+
+        let devJA = VoiceReplicationConsentCatalog.statement(for: "ja-JP")
+        XCTAssertEqual(devJA.statement, "私はこの音声の所有者であり、Googleがこの音声を使用して音声合成モデルを作成することを承認します。")
+
+        let devKO = VoiceReplicationConsentCatalog.statement(for: "ko-KR")
+        XCTAssertEqual(devKO.statement, "나는 이 음성의 소유자이며 구글이 이 음성을 사용하여 음성 합성 모델을 생성할 것을 허용합니다.")
+
+        XCTAssertTrue(VoiceReplicationConsentCatalog.defaultAuditionScript(for: "zh-CN").contains("声音复刻"))
+        XCTAssertTrue(VoiceReplicationConsentCatalog.defaultAuditionScript(for: "en-US").lowercased().contains("replicated"))
 
         XCTAssertEqual(VoiceReplicationConsentCatalog.requiredSampleRateHz, 24_000)
         XCTAssertEqual(VoiceReplicationConsentCatalog.requiredBitDepth, 16)
@@ -1666,6 +1678,249 @@ final class SonoraTests: XCTestCase {
         XCTAssertEqual(CustomVoiceSourceKind.remixed.symbolName, "tuningfork")
         XCTAssertEqual(CustomVoiceSourceKind.imported.symbolName, "square.and.arrow.down")
         XCTAssertEqual(CustomVoiceSourceKind.replicated.symbolName, "mic.badge.plus")
+    }
+
+    func testVoiceReplicationPayloadAndStatelessKeyResponseParsing() async throws {
+        let sourceWAV = AudioCodec.encodeWAV(pcmData: Data(repeating: 0x11, count: 4800))
+        let consentWAV = AudioCodec.encodeWAV(pcmData: Data(repeating: 0x22, count: 2400))
+
+        // 1. 验证有状态与无状态请求体结构严格符合 Gemini Voices API 官方规范
+        let statefulBody = GeminiTTSClient.buildCreateReplicatedVoiceRequestBody(
+            sourceAudioWAV: sourceWAV,
+            consentAudioWAV: consentWAV,
+            displayName: "我的原声",
+            storeRemotely: true
+        )
+        XCTAssertEqual(statefulBody["store"] as? Bool, true)
+        let statefulVoice = try XCTUnwrap(statefulBody["voice"] as? [String: Any])
+        XCTAssertEqual(statefulVoice["type"] as? String, "replicated")
+        XCTAssertEqual(statefulVoice["model"] as? String, "gemini-3.8-flash-tts")
+        XCTAssertEqual(statefulVoice["display_name"] as? String, "我的原声")
+        let repPayload = try XCTUnwrap(statefulVoice["replicated"] as? [String: Any])
+        let srcObj = try XCTUnwrap(repPayload["source_audio"] as? [String: Any])
+        let conObj = try XCTUnwrap(repPayload["consent_audio"] as? [String: Any])
+        XCTAssertEqual(srcObj["mime_type"] as? String, "audio/wav")
+        XCTAssertEqual(srcObj["data"] as? String, sourceWAV.base64EncodedString())
+        XCTAssertEqual(conObj["mime_type"] as? String, "audio/wav")
+        XCTAssertEqual(conObj["data"] as? String, consentWAV.base64EncodedString())
+
+        let statelessBody = GeminiTTSClient.buildCreateReplicatedVoiceRequestBody(
+            sourceAudioWAV: sourceWAV,
+            consentAudioWAV: consentWAV,
+            displayName: nil,
+            storeRemotely: false
+        )
+        XCTAssertEqual(statelessBody["store"] as? Bool, false)
+
+        // 2. 验证解析 store=false 返回的 `key` (`voicekey_...`)，即使 `id` 为空字符串
+        let keyID = UUID()
+        let statelessJSON: [String: Any] = [
+            "id": "",
+            "key": "voicekey_ephemeral_xyz789",
+            "type": "replicated",
+            "model": "gemini-3.8-flash-tts",
+            "expire_time": "2026-12-25T12:00:00Z",
+        ]
+        let statelessData = try JSONSerialization.data(withJSONObject: statelessJSON)
+        let parsedStateless = try GeminiTTSClient.parseVoiceResourceResponse(
+            statelessData,
+            usedKeyID: keyID,
+            usedKeyLabel: "主力 Key"
+        )
+        XCTAssertEqual(parsedStateless.id, "voicekey_ephemeral_xyz789")
+        XCTAssertEqual(parsedStateless.type, "replicated")
+        XCTAssertNotNil(parsedStateless.expireTime)
+
+        // 3. 验证 createReplicatedVoice 网络发送与故障提示助手
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [MockFailoverURLProtocol.self]
+        let session = URLSession(configuration: config)
+        defer {
+            session.invalidateAndCancel()
+            MockFailoverURLProtocol.handler = nil
+        }
+
+        MockFailoverURLProtocol.handler = { request in
+            XCTAssertEqual(request.httpMethod, "POST")
+            XCTAssertTrue(request.url?.path.hasSuffix("/v1beta/voices") == true)
+            let respObj: [String: Any] = [
+                "id": "voice_replicated_live_001",
+                "type": "replicated",
+                "display_name": "我的原声",
+                "model": "gemini-3.8-flash-tts",
+            ]
+            let data = try JSONSerialization.data(withJSONObject: respObj)
+            return (HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!, data)
+        }
+
+        let client = GeminiTTSClient(session: session)
+        let keyItem = APIKeyItem(label: "主力 Key", rawKey: "AIzaTestReplicationKey")
+        let created = try await client.createReplicatedVoice(
+            request: VoiceReplicationRequest(
+                sourceAudioWAV: sourceWAV,
+                consentAudioWAV: consentWAV,
+                displayName: "我的原声",
+                storeRemotely: true
+            ),
+            keys: [(keyItem, "AIzaTestReplicationKey")],
+            baseURLString: GeminiTTSClient.defaultBaseURL
+        )
+        XCTAssertEqual(created.id, "voice_replicated_live_001")
+        XCTAssertEqual(created.type, "replicated")
+
+        XCTAssertNotNil(GeminiTTSClient.replicationFailureHint(for: "Consent flow failed: phrase mismatch"))
+        XCTAssertNotNil(GeminiTTSClient.replicationFailureHint(for: "Audio contains SynthID watermark"))
+        XCTAssertNotNil(GeminiTTSClient.replicationFailureHint(for: "Requires Paid Tier 1 billing"))
+    }
+
+    func testVoiceAudioProcessorAutoConversionAndManualTrimming() async throws {
+        let tmpDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("SonoraVoiceAudioTest_\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: tmpDir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: tmpDir) }
+
+        // 构造 4 秒 44.1kHz 双声道 16-bit 立体声正弦波 WAV（非官方格式，需自动重采样 + 转单声道）
+        let srcSampleRate = 44_100
+        let srcChannels = 2
+        let durationSec = 4.0
+        let totalFrames = Int(Double(srcSampleRate) * durationSec)
+        var stereoPCM = Data(capacity: totalFrames * srcChannels * 2)
+        for frame in 0..<totalFrames {
+            let t = Double(frame) / Double(srcSampleRate)
+            let sampleVal = Int16(sin(2.0 * .pi * 440.0 * t) * 14_000.0)
+            var le = sampleVal.littleEndian
+            withUnsafeBytes(of: &le) { bytes in
+                stereoPCM.append(contentsOf: bytes) // L
+                stereoPCM.append(contentsOf: bytes) // R
+            }
+        }
+        let stereoWAV = AudioCodec.encodeWAV(
+            pcmData: stereoPCM,
+            sampleRate: srcSampleRate,
+            channels: srcChannels,
+            bitsPerSample: 16
+        )
+        let stereoURL = tmpDir.appendingPathComponent("stereo_44k.wav")
+        try stereoWAV.write(to: stereoURL)
+
+        // 1. 检查元信息与真实波形提取
+        let info = try await VoiceAudioProcessor.inspectAudio(at: stereoURL, waveformBars: 64)
+        XCTAssertEqual(info.duration, durationSec, accuracy: 0.1)
+        XCTAssertEqual(info.originalSampleRate, 44_100, accuracy: 1.0)
+        XCTAssertEqual(info.originalChannels, 2)
+        XCTAssertTrue(info.needsConversion)
+        XCTAssertEqual(info.waveformSamples.count, 64)
+        XCTAssertTrue(info.waveformSamples.allSatisfy { $0 >= 0.05 && $0 <= 1.0 })
+
+        // 2. 自动转换并手动裁剪 [1.0s, 3.0s] -> 必须输出 24kHz 16-bit 单声道 WAV，时长约 2.0s
+        let trimmed = try await VoiceAudioProcessor.convertToReplicationWAV(
+            sourceURL: stereoURL,
+            trimStart: 1.0,
+            trimEnd: 3.0,
+            minimumDuration: 1.5
+        )
+        XCTAssertTrue(AudioCodec.isRIFFWAV(trimmed.wavData))
+        let parsedTrimmed = try XCTUnwrap(AudioCodec.parseWAV(trimmed.wavData))
+        XCTAssertEqual(parsedTrimmed.sampleRate, 24_000)
+        XCTAssertEqual(parsedTrimmed.channels, 1)
+        XCTAssertEqual(parsedTrimmed.bitsPerSample, 16)
+        XCTAssertEqual(parsedTrimmed.durationSeconds, 2.0, accuracy: 0.15)
+        XCTAssertEqual(trimmed.duration, 2.0, accuracy: 0.15)
+
+        // 3. 验证 M4A (AAC) 压缩格式也能自动转换并裁剪为 24kHz 单声道 WAV
+        let m4aCopies = try await AudioCodec.prepareBatchExportCopies(
+            entries: [(stereoURL, "upload_sample")],
+            format: .m4a
+        )
+        defer { ExportPayload(fileURLs: m4aCopies).removeCopies() }
+        let m4aURL = try XCTUnwrap(m4aCopies.first)
+        let m4aInfo = try await VoiceAudioProcessor.inspectAudio(at: m4aURL)
+        XCTAssertTrue(m4aInfo.needsConversion)
+        let m4aConverted = try await VoiceAudioProcessor.convertToReplicationWAV(
+            sourceURL: m4aURL,
+            trimStart: 0.5,
+            trimEnd: 2.5,
+            minimumDuration: 1.5
+        )
+        let parsedM4A = try XCTUnwrap(AudioCodec.parseWAV(m4aConverted.wavData))
+        XCTAssertEqual(parsedM4A.sampleRate, 24_000)
+        XCTAssertEqual(parsedM4A.channels, 1)
+        XCTAssertEqual(parsedM4A.bitsPerSample, 16)
+        XCTAssertEqual(parsedM4A.durationSeconds, 2.0, accuracy: 0.2)
+
+        // 4. 裁剪过短时应拦截报错
+        do {
+            _ = try await VoiceAudioProcessor.convertToReplicationWAV(
+                sourceURL: stereoURL,
+                trimStart: 1.0,
+                trimEnd: 1.4,
+                minimumDuration: 1.5
+            )
+            XCTFail("Expected tooShort error for 0.4s trim")
+        } catch let err as VoiceAudioProcessingError {
+            if case .tooShort = err {
+                // expected
+            } else {
+                XCTFail("Unexpected error: \(err)")
+            }
+        }
+    }
+
+    @MainActor
+    func testCustomVoiceTagsIconsBackwardCompatibilityAndProfileUpdate() async throws {
+        // 1. 验证向后兼容旧版不含 tags / customIconSymbol 的 JSON
+        let legacyJSON = """
+        {
+          "id": "11111111-2222-3333-4444-555555555555",
+          "remoteVoiceID": "voice_legacy_01",
+          "displayName": "旧版音色",
+          "sourceKind": "designed",
+          "modelID": "gemini-3.8-flash-tts",
+          "createdAt": "2026-12-17T00:00:00Z"
+        }
+        """.data(using: .utf8)!
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        let decodedLegacy = try decoder.decode(CustomVoice.self, from: legacyJSON)
+        XCTAssertEqual(decodedLegacy.displayName, "旧版音色")
+        XCTAssertEqual(decodedLegacy.tags, [])
+        XCTAssertNil(decodedLegacy.customIconSymbol)
+        XCTAssertFalse(decodedLegacy.isStatelessKey)
+
+        // 2. 验证声音复刻标签、自定义图标保存、标签搜索、编辑资料与无状态密钥标记
+        let tempRoot = FileManager.default.temporaryDirectory
+            .appendingPathComponent("SonoraProfileTagIconTest_\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: tempRoot) }
+
+        let store = CustomVoiceStore(baseDirectory: tempRoot.appendingPathComponent("voices", isDirectory: true))
+        let replicated = try store.addVoice(
+            remoteVoiceID: "voicekey_local_7day_001",
+            displayName: "我的播客声线",
+            sourceKind: .replicated,
+            tags: ["#本人声线", "播客", "温暖", "播客"],
+            customIconSymbol: "mic.fill",
+            customIconPaletteIndex: 2
+        )
+
+        XCTAssertTrue(replicated.isStatelessKey)
+        XCTAssertEqual(replicated.tags, ["本人声线", "播客", "温暖"])
+        XCTAssertEqual(replicated.customIconSymbol, "mic.fill")
+        XCTAssertEqual(replicated.customIconPaletteIndex, 2)
+        XCTAssertEqual(store.filteredVoices(matching: "播客").map(\.id), [replicated.id])
+
+        store.updateProfile(
+            id: replicated.id,
+            displayName: "深夜电台原声",
+            tags: ["电台", "低沉"],
+            customIconSymbol: "radio.fill",
+            customIconPaletteIndex: 4
+        )
+        let reloaded = CustomVoiceStore(baseDirectory: tempRoot.appendingPathComponent("voices", isDirectory: true))
+        let updated = try XCTUnwrap(reloaded.voice(withID: replicated.id))
+        XCTAssertEqual(updated.displayName, "深夜电台原声")
+        XCTAssertEqual(updated.tags, ["电台", "低沉"])
+        XCTAssertEqual(updated.customIconSymbol, "radio.fill")
+        XCTAssertEqual(updated.customIconPaletteIndex, 4)
     }
 }
 
