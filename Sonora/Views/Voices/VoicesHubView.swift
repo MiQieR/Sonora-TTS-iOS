@@ -14,22 +14,22 @@ struct VoicesHubView: View {
     @State private var searchText: String = ""
     @State private var selectedGender: VoiceGender = .all
     @State private var activeSheet: ActiveSheet?
-    @State private var renamingVoice: CustomVoice?
-    @State private var renameDraft: String = ""
     @State private var deletingVoice: CustomVoice?
 
     private enum ActiveSheet: Identifiable {
         case design
         case remix(VoiceSelection)
         case importID
-        case replicationPreview
+        case replication
+        case editProfile(CustomVoice)
 
         var id: String {
             switch self {
             case .design: return "design"
             case .remix(let base): return "remix:\(base.id)"
             case .importID: return "importID"
-            case .replicationPreview: return "replicationPreview"
+            case .replication: return "replication"
+            case .editProfile(let voice): return "edit:\(voice.id.uuidString)"
             }
         }
     }
@@ -124,27 +124,15 @@ struct VoicesHubView: View {
                         VoiceRemixSheet(initialBase: base)
                     case .importID:
                         ImportVoiceIDSheet()
-                    case .replicationPreview:
-                        VoiceReplicationPreviewSheet()
+                    case .replication:
+                        VoiceReplicationSheet()
+                    case .editProfile(let voice):
+                        EditCustomVoiceSheet(voice: voice)
                     }
                 }
                 .tint(palette.accent)
                 .environment(\.appTheme, appState.appTheme)
                 .preferredColorScheme(appState.appearanceMode.colorScheme)
-            }
-            .alert("重命名定制音色", isPresented: Binding(
-                get: { renamingVoice != nil },
-                set: { if !$0 { renamingVoice = nil } }
-            )) {
-                TextField("输入新名称", text: $renameDraft)
-                Button("取消", role: .cancel) { renamingVoice = nil }
-                Button("保存") {
-                    if let target = renamingVoice {
-                        customVoiceStore.rename(id: target.id, newName: renameDraft)
-                        appState.showToast("已重命名", style: .success)
-                    }
-                    renamingVoice = nil
-                }
             }
             .confirmationDialog(
                 "删除定制音色「\(deletingVoice?.displayName ?? "")」？",
@@ -155,17 +143,23 @@ struct VoicesHubView: View {
                 titleVisibility: .visible
             ) {
                 if let target = deletingVoice {
-                    Button("同时从 Google 云端删除", role: .destructive) {
-                        deleteCustomVoice(target, alsoDeleteRemote: true)
+                    if !target.isStatelessKey {
+                        Button("同时从 Google 云端删除", role: .destructive) {
+                            deleteCustomVoice(target, alsoDeleteRemote: true)
+                        }
+                        .disabled(!apiKeyStore.hasEnabledKey)
                     }
-                    .disabled(!apiKeyStore.hasEnabledKey)
                     Button("仅移除本地记录", role: .destructive) {
                         deleteCustomVoice(target, alsoDeleteRemote: false)
                     }
                 }
                 Button("取消", role: .cancel) { deletingVoice = nil }
             } message: {
-                Text("从云端删除将释放 1 个项目音色配额（上限 200 个），删除后无法恢复。")
+                if deletingVoice?.isStatelessKey == true {
+                    Text("该音色使用零云端留存的临时密钥（voicekey_…），仅从本机移除记录即可。")
+                } else {
+                    Text("从云端删除将释放 1 个项目音色配额（上限 200 个），删除后无法恢复。")
+                }
             }
             .onDisappear {
                 appState.stopVoicePreview()
@@ -241,9 +235,9 @@ struct VoicesHubView: View {
                                 appState.stopVoicePreview()
                                 activeSheet = .remix(.custom(voice))
                             },
-                            onRename: {
-                                renameDraft = voice.displayName
-                                renamingVoice = voice
+                            onEditProfile: {
+                                appState.stopVoicePreview()
+                                activeSheet = .editProfile(voice)
                             },
                             onCopyID: {
                                 UIPasteboard.general.string = voice.remoteVoiceID
@@ -259,7 +253,7 @@ struct VoicesHubView: View {
                     }
                 }
             } else if !isSearching {
-                Text("通过「音色设计」或「音色混音」创建的专属声线会显示在这里，自动支持离线试听与跨设备备份。")
+                Text("通过「音色设计」「音色混音」或「声音复刻」创建的专属声线会显示在这里，自动支持离线试听与跨设备备份。")
                     .font(.caption)
                     .foregroundStyle(palette.textSecondary)
                     .padding(.horizontal, DS.Space.xs)
@@ -299,13 +293,13 @@ struct VoicesHubView: View {
                 .accessibilityIdentifier("voices.action.remix")
             }
 
-            // 保留「声音复刻 · 即将推出」横条，点击可预览未来三步流程与官方逐字声明
-            ReplicationUpcomingBanner {
+            // 声音复刻（音色克隆）入口横条
+            ReplicationActionBanner {
                 UIImpactFeedbackGenerator(style: .light).impactOccurred()
                 appState.stopVoicePreview()
-                activeSheet = .replicationPreview
+                activeSheet = .replication
             }
-            .accessibilityIdentifier("voices.action.replicationPreview")
+            .accessibilityIdentifier("voices.action.replication")
         }
     }
 
@@ -502,7 +496,7 @@ private struct CreationActionTile: View {
     }
 }
 
-private struct ReplicationUpcomingBanner: View {
+private struct ReplicationActionBanner: View {
     let action: () -> Void
 
     @Environment(\.appTheme) private var theme
@@ -517,23 +511,19 @@ private struct ReplicationUpcomingBanner: View {
             HStack(spacing: DS.Space.md) {
                 Image(systemName: CustomVoiceSourceKind.replicated.symbolName)
                     .font(.system(size: 15, weight: .semibold))
-                    .foregroundStyle(palette.textSecondary)
+                    .foregroundStyle(warm ? palette.brandPrimary : palette.accent)
                     .frame(width: 34, height: 34)
-                    .background(palette.surfaceSecondary, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    .background(
+                        warm ? palette.brandBadgeBackground : palette.accentSurface,
+                        in: RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    )
                     .accessibilityHidden(true)
 
                 VStack(alignment: .leading, spacing: 2) {
-                    HStack(spacing: DS.Space.sm) {
-                        Text("声音复刻")
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(palette.textPrimary)
-                        DSBadge(
-                            text: "即将推出",
-                            tint: warm ? palette.accentDark : palette.accent,
-                            background: palette.accentSurface
-                        )
-                    }
-                    Text("参考音频 + 逐字授权声明，克隆专属声线")
+                    Text("声音复刻")
+                        .font(.headline)
+                        .foregroundStyle(palette.textPrimary)
+                    Text("录制或上传参考音频，克隆专属声线")
                         .font(.caption)
                         .foregroundStyle(palette.textSecondary)
                         .lineLimit(1)
@@ -541,14 +531,14 @@ private struct ReplicationUpcomingBanner: View {
 
                 Spacer(minLength: 0)
 
-                Image(systemName: "chevron.right")
+                Image(systemName: "arrow.up.right")
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(palette.textTertiary)
                     .accessibilityHidden(true)
             }
             .padding(.horizontal, DS.Space.md)
             .padding(.vertical, DS.Space.sm + 2)
-            .frame(minHeight: 58)
+            .frame(minHeight: 60)
             .background(
                 RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
                     .fill(palette.surface)
@@ -573,13 +563,24 @@ private struct CustomVoiceRowCard: View {
     let voice: CustomVoice
     let onUseInWorkspace: () -> Void
     let onRemixFromVoice: () -> Void
-    let onRename: () -> Void
+    let onEditProfile: () -> Void
     let onCopyID: () -> Void
     let onRefreshSample: () -> Void
     let onDelete: () -> Void
 
     @Environment(\.appTheme) private var theme
     @Environment(\.colorScheme) private var scheme
+
+    private var showsSeparateSubtitle: Bool {
+        if voice.tags.isEmpty { return true }
+        if let prompt = voice.prompt?.trimmingCharacters(in: .whitespacesAndNewlines), !prompt.isEmpty {
+            return true
+        }
+        if let base = voice.baseVoiceDisplayName, !base.isEmpty {
+            return true
+        }
+        return false
+    }
 
     var body: some View {
         let palette = theme.palette
@@ -588,22 +589,44 @@ private struct CustomVoiceRowCard: View {
 
         VStack(alignment: .leading, spacing: DS.Space.sm) {
             HStack(alignment: .top, spacing: DS.Space.md) {
-                // 右下角角标严格与创作入口图标一致（wand.and.stars / tuningfork / square.and.arrow.down / mic.badge.plus），不显示文字标签胶囊
-                VoiceArtwork(voiceName: voice.displayName, sourceKind: voice.sourceKind)
-                    .frame(width: 46, height: 46)
-                    .accessibilityLabel(voice.sourceKind.accessibilityDescription)
+                // 右下角角标严格与创作入口图标一致（wand.and.stars / tuningfork / square.and.arrow.down / mic.badge.plus），不显示技术来源文字胶囊
+                VoiceArtwork(
+                    voiceName: voice.displayName,
+                    sourceKind: voice.sourceKind,
+                    customIconSymbol: voice.customIconSymbol,
+                    customIconPaletteIndex: voice.customIconPaletteIndex
+                )
+                .frame(width: 46, height: 46)
+                .accessibilityLabel(voice.sourceKind.accessibilityDescription)
 
-                VStack(alignment: .leading, spacing: 3) {
+                VStack(alignment: .leading, spacing: 4) {
                     Text(voice.displayName)
                         .font(.headline)
                         .foregroundStyle(palette.textPrimary)
                         .lineLimit(1)
 
-                    Text(voice.workspaceSubtitle)
-                        .font(.caption)
-                        .foregroundStyle(palette.textSecondary)
-                        .lineLimit(2)
-                        .fixedSize(horizontal: false, vertical: true)
+                    if showsSeparateSubtitle {
+                        Text(voice.workspaceSubtitle)
+                            .font(.caption)
+                            .foregroundStyle(palette.textSecondary)
+                            .lineLimit(2)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+
+                    if !voice.tags.isEmpty {
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack(spacing: 5) {
+                                ForEach(voice.tags, id: \.self) { tag in
+                                    Text("#\(tag)")
+                                        .font(.caption2.weight(.medium))
+                                        .foregroundStyle(palette.textSecondary)
+                                        .padding(.horizontal, 7)
+                                        .padding(.vertical, 2.5)
+                                        .background(palette.surfaceSecondary, in: Capsule())
+                                }
+                            }
+                        }
+                    }
                 }
 
                 Spacer(minLength: 0)
@@ -613,9 +636,11 @@ private struct CustomVoiceRowCard: View {
 
                     Menu {
                         Button("以此音色继续混音", systemImage: CustomVoiceSourceKind.remixed.symbolName, action: onRemixFromVoice)
-                        Button("重命名", systemImage: "pencil", action: onRename)
+                        Button("编辑名称、标签与图标", systemImage: "pencil", action: onEditProfile)
                         Button("复制 Voice ID", systemImage: "doc.on.doc", action: onCopyID)
-                        Button("更新云端试听样例", systemImage: "arrow.clockwise", action: onRefreshSample)
+                        if !voice.isStatelessKey {
+                            Button("更新云端试听样例", systemImage: "arrow.clockwise", action: onRefreshSample)
+                        }
                         Divider()
                         Button("删除音色", systemImage: "trash", role: .destructive, action: onDelete)
                     } label: {
@@ -637,7 +662,12 @@ private struct CustomVoiceRowCard: View {
                     .foregroundStyle(palette.textTertiary)
                     .lineLimit(1)
 
-                if let keyLabel = voice.boundKeyLabel, !keyLabel.isEmpty {
+                if voice.isStatelessKey {
+                    Text(voice.isExpired ? "· 已过期" : "· 7 天密钥")
+                        .font(.caption2)
+                        .foregroundStyle(voice.isExpired ? palette.danger : palette.warning)
+                        .lineLimit(1)
+                } else if let keyLabel = voice.boundKeyLabel, !keyLabel.isEmpty {
                     Text("· \(keyLabel)")
                         .font(.caption2)
                         .foregroundStyle(palette.textTertiary)

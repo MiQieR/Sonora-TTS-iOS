@@ -116,8 +116,13 @@ struct StudioSelectionTile: View {
             Button(action: select) {
                 VStack(alignment: .leading, spacing: DS.Space.xs) {
                     HStack {
-                        VoiceArtwork(voiceName: voice.displayName, sourceKind: voice.sourceKind)
-                            .frame(width: 48, height: 48)
+                        VoiceArtwork(
+                            voiceName: voice.displayName,
+                            sourceKind: voice.sourceKind,
+                            customIconSymbol: voice.customIconSymbol,
+                            customIconPaletteIndex: voice.customIconPaletteIndex
+                        )
+                        .frame(width: 48, height: 48)
                         Spacer(minLength: DS.Touch.minTarget)
                     }
                     .padding(.bottom, DS.Space.xs)

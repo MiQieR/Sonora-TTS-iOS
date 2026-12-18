@@ -155,7 +155,9 @@ struct ImportVoiceIDSheet: View {
 
         let customName = displayName.trimmingCharacters(in: .whitespacesAndNewlines)
 
-        if verifyOnline && apiKeyStore.hasEnabledKey {
+        let isStatelessKey = targetID.lowercased().hasPrefix("voicekey_")
+
+        if verifyOnline && !isStatelessKey && apiKeyStore.hasEnabledKey {
             let keys = apiKeyStore.enabledKeysWithSecrets
             let baseURL = appState.customBaseURL
             isImporting = true

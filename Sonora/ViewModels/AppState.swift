@@ -216,6 +216,11 @@ final class AppState: ObservableObject {
             return
         }
 
+        if voice.isStatelessKey {
+            showToast("无状态临时密钥暂无离线试听，可直接选用后合成试听。", style: .info)
+            return
+        }
+
         let keys = apiKeyStore.enabledKeysWithSecrets
         guard !keys.isEmpty else {
             showToast("该定制音色暂无离线样例，请先配置 API Key 后获取试听。", style: .info)

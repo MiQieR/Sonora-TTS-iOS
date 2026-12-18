@@ -255,7 +255,9 @@ struct SynthesizeView: View {
                         HStack(spacing: DS.Space.md) {
                             VoiceArtwork(
                                 voiceName: viewModel.selectedVoiceSelection.displayName,
-                                sourceKind: viewModel.selectedVoiceSelection.sourceKind
+                                sourceKind: viewModel.selectedVoiceSelection.sourceKind,
+                                customIconSymbol: viewModel.selectedVoiceSelection.customIconSymbol,
+                                customIconPaletteIndex: viewModel.selectedVoiceSelection.customIconPaletteIndex
                             )
                             .frame(width: 44, height: 44)
                             VStack(alignment: .leading, spacing: DS.Space.xs) {
@@ -475,7 +477,9 @@ private struct DraftResultCard: View {
                 HStack {
                     VoiceArtwork(
                         voiceName: draft.voiceDisplayName,
-                        sourceKind: draft.voiceSelection.sourceKind
+                        sourceKind: draft.voiceSelection.sourceKind,
+                        customIconSymbol: draft.voiceSelection.customIconSymbol,
+                        customIconPaletteIndex: draft.voiceSelection.customIconPaletteIndex
                     ).frame(width: 36, height: 36)
                     Text("生成结果").font(.headline)
                     Spacer()

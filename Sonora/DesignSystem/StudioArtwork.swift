@@ -386,9 +386,25 @@ private struct SignalPlot: View {
 struct VoiceArtwork: View {
     let voiceName: String
     var sourceKind: CustomVoiceSourceKind? = nil
+    var customIconSymbol: String? = nil
+    var customIconPaletteIndex: Int? = nil
 
     @Environment(\.appTheme) private var theme
     @Environment(\.colorScheme) private var scheme
+
+    static func iconPalette(index: Int, scheme: ColorScheme) -> (background: Color, ink: Color) {
+        let dark = scheme == .dark
+        let buckets: [(background: Color, ink: Color)] = [
+            dark ? (Color(hex: 0x312546), Color(hex: 0xCEB8F5)) : (Color(hex: 0xEAE2FB), Color(hex: 0x6238A8)),
+            dark ? (Color(hex: 0x1E352D), Color(hex: 0x9AD9C2)) : (Color(hex: 0xDCECE4), Color(hex: 0x20604A)),
+            dark ? (Color(hex: 0x3E261B), Color(hex: 0xF4AE92)) : (Color(hex: 0xF9E1D2), Color(hex: 0xA84724)),
+            dark ? (Color(hex: 0x1F2E46), Color(hex: 0x9BC2F8)) : (Color(hex: 0xDCE8FA), Color(hex: 0x27549A)),
+            dark ? (Color(hex: 0x3E222E), Color(hex: 0xF3A6C4)) : (Color(hex: 0xF9DFE8), Color(hex: 0xA63664)),
+            dark ? (Color(hex: 0x1E3339), Color(hex: 0x97CFD9)) : (Color(hex: 0xDDECEF), Color(hex: 0x265F6C)),
+        ]
+        let safeIndex = ((index % buckets.count) + buckets.count) % buckets.count
+        return buckets[safeIndex]
+    }
 
     private static let palettes: [(paper: Color, ink: Color)] = [
         (Color(red: 0.88, green: 0.83, blue: 0.98), Color(red: 0.42, green: 0.25, blue: 0.66)),
@@ -429,7 +445,9 @@ struct VoiceArtwork: View {
         let palette = theme.palette
         let warm = theme.usesWarmPaperStyle
         Group {
-            if warm {
+            if let symbol = customIconSymbol, !symbol.isEmpty {
+                customSymbolArtwork(symbol: symbol, warm: warm)
+            } else if warm {
                 forestPaperOrb
             } else {
                 techContourArtwork
@@ -457,6 +475,40 @@ struct VoiceArtwork: View {
             hash = ((hash << 5) &+ hash) &+ UInt64(scalar.value)
         }
         return Int(hash & 0x7FFF_FFFF)
+    }
+
+    private func customSymbolArtwork(symbol: String, warm: Bool) -> some View {
+        let index = customIconPaletteIndex ?? (Self.stableHash(voiceName) % CustomVoiceIconOption.paletteLabels.count)
+        let mood = Self.iconPalette(index: index, scheme: scheme)
+        return GeometryReader { proxy in
+            let side = min(proxy.size.width, proxy.size.height)
+            let cornerRadius = warm ? max(9, side * 0.28) : DS.Radius.sm
+            ZStack {
+                mood.background
+                RadialGradient(
+                    colors: [
+                        Color.white.opacity(scheme == .dark ? 0.14 : 0.62),
+                        .clear
+                    ],
+                    center: UnitPoint(x: 0.25, y: 0.20),
+                    startRadius: 1,
+                    endRadius: side * 0.72
+                )
+                Image(systemName: symbol)
+                    .font(.system(size: max(14, side * 0.42), weight: .semibold))
+                    .foregroundStyle(mood.ink)
+            }
+            .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+            .overlay {
+                RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                    .strokeBorder(
+                        scheme == .dark ? mood.ink.opacity(0.22) : mood.ink.opacity(0.14),
+                        lineWidth: 0.75
+                    )
+            }
+        }
+        .aspectRatio(1, contentMode: .fit)
+        .accessibilityHidden(true)
     }
 
     private var techContourArtwork: some View {

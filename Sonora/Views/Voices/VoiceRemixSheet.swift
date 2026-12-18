@@ -135,8 +135,13 @@ struct VoiceRemixSheet: View {
                 }
 
                 HStack(spacing: DS.Space.md) {
-                    VoiceArtwork(voiceName: baseSelection.displayName, sourceKind: baseSelection.sourceKind)
-                        .frame(width: 44, height: 44)
+                    VoiceArtwork(
+                        voiceName: baseSelection.displayName,
+                        sourceKind: baseSelection.sourceKind,
+                        customIconSymbol: baseSelection.customIconSymbol,
+                        customIconPaletteIndex: baseSelection.customIconPaletteIndex
+                    )
+                    .frame(width: 44, height: 44)
 
                     VStack(alignment: .leading, spacing: 2) {
                         Text(baseSelection.displayName)
@@ -290,7 +295,9 @@ struct VoiceRemixSheet: View {
                 HStack(spacing: DS.Space.md) {
                     VoiceArtwork(
                         voiceName: abSelection == .remixed ? (voiceName.isEmpty ? baseSelection.displayName : voiceName) : baseSelection.displayName,
-                        sourceKind: abSelection == .remixed ? .remixed : baseSelection.sourceKind
+                        sourceKind: abSelection == .remixed ? .remixed : baseSelection.sourceKind,
+                        customIconSymbol: abSelection == .remixed ? nil : baseSelection.customIconSymbol,
+                        customIconPaletteIndex: abSelection == .remixed ? nil : baseSelection.customIconPaletteIndex
                     )
                     .frame(width: 42, height: 42)
 
@@ -673,8 +680,13 @@ private struct RemixBaseVoicePickerSheet: View {
                 dismiss()
             } label: {
                 HStack(spacing: DS.Space.md) {
-                    VoiceArtwork(voiceName: selection.displayName, sourceKind: selection.sourceKind)
-                        .frame(width: 40, height: 40)
+                    VoiceArtwork(
+                        voiceName: selection.displayName,
+                        sourceKind: selection.sourceKind,
+                        customIconSymbol: selection.customIconSymbol,
+                        customIconPaletteIndex: selection.customIconPaletteIndex
+                    )
+                    .frame(width: 40, height: 40)
 
                     VStack(alignment: .leading, spacing: 2) {
                         Text(selection.displayName)
